@@ -5,12 +5,13 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.5.1
 
 - **PowerToys Command Palette Dock add-on** (optional, off by default): an
   installer option adds a LockLights band to the Command Palette Dock, with
   wide indicators you can click to toggle. The installer explains who it's
   for and offers the PowerToys download page if PowerToys isn't installed.
+- winget: `winget install locklights` works as a short alias (moniker).
 
 ## 1.5.0
 
