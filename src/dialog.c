@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <commctrl.h>
+#include <shellapi.h>
 #include "app.h"
 #include "icons.h"
 #include "resource.h"
@@ -232,8 +233,15 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_NOTIFY: {
         const NMHDR *nh = (const NMHDR *)lp;
-        if (nh->idFrom == IDC_ABOUT && (nh->code == NM_CLICK || nh->code == NM_RETURN)) {
+        if (nh->code != NM_CLICK && nh->code != NM_RETURN) break;
+        if (nh->idFrom == IDC_ABOUT) {
             App_ShowAbout(d);
+            return TRUE;
+        }
+        if (nh->idFrom == IDC_TOGGLEKEYS) {
+            /* Windows' own Toggle Keys setting (Accessibility > Keyboard)
+             * plays a sound for Caps, Num and Scroll Lock. */
+            ShellExecuteW(d, L"open", L"ms-settings:easeofaccess-keyboard", NULL, NULL, SW_SHOWNORMAL);
             return TRUE;
         }
         break;

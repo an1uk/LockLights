@@ -68,7 +68,7 @@ END
 
 /* ---- settings window ----------------------------------------------------
  * Lock names are filled in at runtime from the string table. */
-IDD_SETTINGS DIALOGEX 0, 0, 300, 298
+IDD_SETTINGS DIALOGEX 0, 0, 300, 312
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "LockLights Settings"
@@ -114,20 +114,22 @@ BEGIN
     LTEXT           "Off style:", -1, 138, 138, 36, 8
     COMBOBOX        IDC_OFFSTYLE, 176, 136, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    GROUPBOX        "Behaviour", -1, 7, 158, 286, 62
+    GROUPBOX        "Behaviour", -1, 7, 158, 286, 76
     AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 16, 170, 260, 10
     AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 16, 183, 260, 10
     AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 16, 196, 260, 10
     AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 16, 209, 260, 10
+    /* SysLink: opens Windows' Toggle Keys setting (a sound for Caps/Num/Scroll Lock) */
+    CONTROL         "Play a sound when a lock key is pressed: <a>Windows keyboard settings</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 16, 222, 268, 10
 
-    GROUPBOX        "Preview on your taskbar (on / off)", -1, 7, 224, 286, 32
-    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 16, 235, 268, 16
+    GROUPBOX        "Preview on your taskbar (on / off)", -1, 7, 238, 286, 32
+    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 16, 249, 268, 16
 
     /* SysLink */
-    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 9, 263, 120, 10
+    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 9, 277, 120, 10
 
-    PUSHBUTTON      "&Reset defaults", IDC_RESET, 7, 278, 60, 14
-    DEFPUSHBUTTON   "OK", IDOK, 149, 278, 46, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 198, 278, 46, 14
-    PUSHBUTTON      "&Apply", IDC_APPLY, 247, 278, 46, 14
+    PUSHBUTTON      "&Reset defaults", IDC_RESET, 7, 292, 60, 14
+    DEFPUSHBUTTON   "OK", IDOK, 149, 292, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 198, 292, 46, 14
+    PUSHBUTTON      "&Apply", IDC_APPLY, 247, 292, 46, 14
 END

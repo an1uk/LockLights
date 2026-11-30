@@ -1,9 +1,9 @@
 #pragma once
 
 #define APP_VER_MAJOR   1
-#define APP_VER_MINOR   0
+#define APP_VER_MINOR   1
 #define APP_VER_PATCH   0
-#define APP_VERSION     "1.0.0"
+#define APP_VERSION     "1.1.0"
 
 #define IDI_APP         1
 
@@ -29,6 +29,7 @@
 #define IDC_CLICKTOGGLE 1047
 #define IDC_POPUP       1048
 #define IDC_COMBINE     1049
+#define IDC_TOGGLEKEYS  1060
 
 #define IDM_SETTINGS    2001
 #define IDM_ABOUT       2002

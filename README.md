@@ -105,6 +105,8 @@ and arrange them side by side. Windows remembers their position.
   - **Combine all indicators into one icon**: one tray icon with a cell
     for each lock; click a cell to toggle that lock
   - **Start with Windows**
+  - A link to Windows' **Toggle Keys** setting (Accessibility > Keyboard),
+    which plays a sound when Caps, Num or Scroll Lock is pressed
 
 The letter is always drawn at the same size in every look, on and off, so
 it never changes size when a lock toggles.
