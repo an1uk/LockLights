@@ -1,9 +1,11 @@
 # Builds build\<arch>\LockLights.exe with LLVM-MinGW (or another MinGW-w64).
-#   powershell -ExecutionPolicy Bypass -File build.ps1 [-Arch x64|arm64] [-Werror] [-Debug]
+#   powershell -ExecutionPolicy Bypass -File build.ps1 [-Arch x64|arm64] [-Werror] [-Debug] [-Define NAME=VALUE,...]
+# -Define is for test builds only (e.g. LOCKLIGHTS_BAND_TWO_LINE_DIP=30).
 param(
     [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64',
     [switch]$Werror,
-    [switch]$Debug
+    [switch]$Debug,
+    [string[]]$Define = @()
 )
 $ErrorActionPreference = 'Stop'
 
@@ -52,6 +54,7 @@ try {
 $cflags = @('-std=c11', '-Wall', '-Wextra', '-municode', '-mwindows',
             '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-DWINVER=0x0A00')
 if ($Werror) { $cflags += '-Werror' }
+foreach ($d in $Define) { $cflags += "-D$d" }
 if ($Debug)  { $cflags += '-g', '-O0' }
 else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections' }
 

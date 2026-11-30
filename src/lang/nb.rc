@@ -74,4 +74,5 @@ BEGIN
     339 "En tredjedel ned"
     340 "Midten"
     341 "To tredjedeler ned"
+    342 "Vis indikatorer på &oppgavelinjen (eksperimentell)"
 END

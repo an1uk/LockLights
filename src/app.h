@@ -57,6 +57,14 @@ void App_InitLinkControl(void);
  * as a window closing or an update check). */
 void App_Trim(void);
 
+/* Taskbar band (band.c) callbacks: a click on lock "lock" (-1: between
+ * locks), a right-click at screen point (x, y), and whether the band is
+ * showing (while it is, the tray holds one plain LockLights icon instead of
+ * the indicators). */
+void App_IndicatorClick(int lock);
+void App_IndicatorMenu(int x, int y);
+void App_BandShown(BOOL shown);
+
 /* Settings window (dialog.c). */
 void Dialog_Show(void);
 void Dialog_Close(void);

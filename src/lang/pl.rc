@@ -74,4 +74,5 @@ BEGIN
     339 "Na jednej trzeciej"
     340 "Na środku"
     341 "Na dwóch trzecich"
+    342 "Pokaż wskaźniki na pasku &zadań (eksperymentalne)"
 END

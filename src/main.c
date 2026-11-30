@@ -29,12 +29,14 @@
 #include "lang.h"
 #include "theme.h"
 #include "update.h"
+#include "band.h"
 #include "resource.h"
 
 #define WND_CLASS     L"LockLightsWnd"
 #define MUTEX_NAME    L"Local\\LockLights.SingleInstance"
 
 #define COMBINED_ID   100 /* tray icon id in combined mode (separate: lock index) */
+#define APP_ID        101 /* plain app icon while the taskbar band shows the locks */
 
 #define TIMER_REFRESH 1   /* one-shot: read lock states shortly after an event */
 #define TIMER_RETRY   2   /* retry adding tray icons if Explorer is not ready  */
@@ -61,6 +63,9 @@ static BOOL     g_hc;                   /* high contrast when icons were built *
 static BOOL     g_state[LOCK_COUNT];
 static BOOL     g_added[LOCK_COUNT];
 static BOOL     g_combinedAdded;
+static BOOL     g_appAdded;
+static BOOL     g_bandShown;            /* the taskbar band is on screen       */
+static HICON    g_appIcon;
 static int      g_cellLock[LOCK_COUNT]; /* combined: lock shown in each cell   */
 static int      g_cellCount, g_cols, g_rows;
 static int      g_retries;
@@ -231,6 +236,7 @@ void App_GetLockLook(const Settings *s, int i, IconLook *lk)
 
 static void App_Exit(void)
 {
+    Band_Destroy();
     Dialog_Close();
     Osd_Close();
     DestroyWindow(g_hwnd);
@@ -308,9 +314,17 @@ static void FillNid(NOTIFYICONDATAW *nid, UINT id)
     nid->uCallbackMessage = WM_APP_TRAY;
     nid->dwStateMask      = NIS_HIDDEN;
 
-    if (id == COMBINED_ID) {
-        nid->hIcon   = g_combined ? g_combined : LoadIconW(g_hInst, MAKEINTRESOURCEW(IDI_APP));
-        nid->dwState = g_cellCount ? 0 : NIS_HIDDEN;
+    if (id == COMBINED_ID || id == APP_ID) {
+        if (id == APP_ID) {
+            if (!g_appIcon)
+                g_appIcon = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
+                                              g_iconSize, g_iconSize, 0);
+            nid->hIcon   = g_appIcon;
+            nid->dwState = 0;
+        } else {
+            nid->hIcon   = g_combined ? g_combined : LoadIconW(g_hInst, MAKEINTRESOURCEW(IDI_APP));
+            nid->dwState = g_cellCount ? 0 : NIS_HIDDEN;
+        }
         /* One line per indicator. */
         for (int i = 0; i < LOCK_COUNT; i++) {
             if (!g_settings.lock[i].show) continue;
@@ -344,6 +358,9 @@ static void TrayRemoveAll(void)
     InitNid(&nid, COMBINED_ID);
     Shell_NotifyIconW(NIM_DELETE, &nid);
     g_combinedAdded = FALSE;
+    InitNid(&nid, APP_ID);
+    Shell_NotifyIconW(NIM_DELETE, &nid);
+    g_appAdded = FALSE;
 }
 
 static BOOL TrayAdd(UINT id)
@@ -361,7 +378,12 @@ static BOOL TrayAdd(UINT id)
 static void TrayAddMissing(void)
 {
     BOOL failed = FALSE;
-    if (g_settings.combine) {
+    if (g_settings.taskbarBand && g_bandShown) {
+        /* The band shows the locks; keep one icon for Settings and the menu. */
+        if (!g_appAdded) {
+            if (TrayAdd(APP_ID)) g_appAdded = TRUE; else failed = TRUE;
+        }
+    } else if (g_settings.combine) {
         if (!g_combinedAdded) {
             BuildCombined();
             if (TrayAdd(COMBINED_ID)) g_combinedAdded = TRUE; else failed = TRUE;
@@ -389,7 +411,9 @@ static void TrayModify(UINT id)
 
 static void TrayUpdateAll(void)
 {
-    if (g_settings.combine) {
+    if (g_appAdded) {
+        TrayModify(APP_ID); /* its tooltip lists the locks */
+    } else if (g_settings.combine) {
         if (!g_combinedAdded) return;
         BuildCombined();
         TrayModify(COMBINED_ID);
@@ -403,7 +427,9 @@ static void TrayUpdateAll(void)
 static void ShowBalloon(const wchar_t *text, BOOL isUpdateOffer)
 {
     UINT id = (UINT)-1;
-    if (g_settings.combine) {
+    if (g_appAdded) {
+        id = APP_ID;
+    } else if (g_settings.combine) {
         if (g_combinedAdded) id = COMBINED_ID;
     } else {
         for (int i = 0; i < LOCK_COUNT && id == (UINT)-1; i++)
@@ -564,6 +590,7 @@ static void Refresh(BOOL force)
     }
     if (!any) return;
     TrayUpdateAll();
+    if (g_settings.taskbarBand) Band_Update(g_state);
     NotifyAddon();
     if (changed >= 0 && g_settings.popup)
         Osd_Show(changed, g_state[changed]);
@@ -584,12 +611,41 @@ static void CALLBACK ForegroundChanged(HWINEVENTHOOK hook, DWORD event, HWND hwn
     ScheduleRefresh();
 }
 
+/* Create, update or remove the taskbar band to match the settings. */
+static void SyncBand(void)
+{
+    if (g_settings.taskbarBand) Band_Update(g_state);
+    else                        Band_Destroy();
+}
+
+void App_BandShown(BOOL shown)
+{
+    shown = shown && g_settings.taskbarBand;
+    if (shown == g_bandShown) return;
+    g_bandShown = shown;
+    /* Swap between the plain app icon and the indicator icons. */
+    TrayRemoveAll();
+    g_retries = 0;
+    TrayAddMissing();
+}
+
+void App_IndicatorClick(int lock)
+{
+    if (g_settings.clickToggle && lock >= 0 && lock < LOCK_COUNT) {
+        Locks_Toggle(lock);
+        ScheduleRefresh();
+    } else {
+        Dialog_Show();
+    }
+}
+
 static void Rebuild(void)
 {
     TrayRemoveAll();
     Locks_Read(g_state);
     BuildIcons();
     g_retries = 0;
+    SyncBand();        /* first: decides which tray icons to add */
     TrayAddMissing();
     NotifyAddon(); /* started, or Explorer restarted */
     if (AnyKept()) ScheduleRefresh(); /* put held locks right */
@@ -637,6 +693,10 @@ static void Command(UINT cmd)
     case IDM_EXIT:           App_Exit(); break;
     }
 }
+
+static void ShowMenu(int x, int y);
+
+void App_IndicatorMenu(int x, int y) { ShowMenu(x, y); }
 
 static void ShowMenu(int x, int y)
 {
@@ -711,7 +771,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             break;
         case NIN_SELECT:
         case NIN_KEYSELECT:
-            if (g_settings.clickToggle) {
+            if (id == APP_ID) {
+                Dialog_Show(); /* the plain icon is only for Settings */
+            } else if (g_settings.clickToggle) {
                 int lock = id == COMBINED_ID ? CombinedHit(GET_X_LPARAM(wp), GET_Y_LPARAM(wp))
                                              : (int)id;
                 if (lock >= 0 && lock < LOCK_COUNT) {
@@ -762,6 +824,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             App_HighContrast() != g_hc) {
             BuildIcons();
             TrayUpdateAll();
+            SyncBand();
             App_Trim();
         }
         break;

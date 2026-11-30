@@ -77,4 +77,5 @@ BEGIN
     339 "Au tiers supérieur"
     340 "Au centre"
     341 "Aux deux tiers"
+    342 "Afficher les indicateurs dans la &barre des tâches (expérimental)"
 END

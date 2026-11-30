@@ -73,4 +73,5 @@ BEGIN
     339 "En tredjedel ner"
     340 "Mitten"
     341 "Två tredjedelar ner"
+    342 "Visa indikatorer i akti&vitetsfältet (experimentell)"
 END

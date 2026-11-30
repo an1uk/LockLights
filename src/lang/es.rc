@@ -78,4 +78,5 @@ BEGIN
     339 "A un tercio desde arriba"
     340 "Centro"
     341 "A dos tercios desde arriba"
+    342 "Mostrar indicadores en la &barra de tareas (experimental)"
 END

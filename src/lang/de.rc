@@ -77,4 +77,5 @@ BEGIN
     339 "Ein Drittel von oben"
     340 "Mitte"
     341 "Zwei Drittel von oben"
+    342 "Anzeigen in der &Taskleiste zeigen (experimentell)"
 END

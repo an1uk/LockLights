@@ -31,6 +31,7 @@ typedef struct {
     BOOL     popup;       /* brief on-screen pop-up when a lock changes */
     int      popupPos;    /* POS_*: where the pop-up appears            */
     BOOL     combine;     /* all indicators in one tray icon            */
+    BOOL     taskbarBand; /* experimental: indicators on the taskbar    */
     BOOL     updateCheck; /* check for a new version (weekly at most)   */
     wchar_t  lang[12];    /* UI language code, or "auto"                */
     LockCfg  lock[LOCK_COUNT];

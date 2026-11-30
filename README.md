@@ -61,6 +61,22 @@ code-signed, SmartScreen may warn; choose **More info > Run anyway**.
 **Settings > Personalization > Taskbar > Other system tray icons** and switch
 on LockLights, or drag the icons out of the **^** menu.
 
+## Indicators on the taskbar (experimental)
+
+**Settings > Behaviour > Show indicators on the taskbar** draws the
+indicators with words ("Caps Lock On") on the taskbar itself, just left of
+the notification area. While it's showing, the tray holds a single
+LockLights icon for Settings and the menu (right-clicking the indicators
+works too).
+
+- It sizes itself from the taskbar: two lines on standard taskbars, one
+  line on small ones, icons only if space is short, and it hides (bringing
+  back the tray indicators) rather than cover app buttons.
+- **Experimental:** Windows 11 has no supported way to add to the taskbar,
+  so a Windows update could stop it showing; the tray indicators then come
+  back on their own. Main taskbar only. Off by default, and uses no
+  memory while off.
+
 ## PowerToys Command Palette Dock (optional)
 
 If you use the [PowerToys](https://learn.microsoft.com/windows/powertoys/install)

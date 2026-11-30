@@ -73,4 +73,5 @@ BEGIN
     339 "En tredjedel nede"
     340 "Midt på"
     341 "To tredjedele nede"
+    342 "Vis indikatorer på &proceslinjen (eksperimentel)"
 END

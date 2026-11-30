@@ -436,3 +436,20 @@ HICON Icon_CreateCombined(const IconLook *lk, int n,
     Scratch_Close(&s);
     return icon;
 }
+
+void Icon_PaintIndicator(DWORD *dst, int stride, int x, int y, int size,
+                         const IconLook *lk, const wchar_t *onLabel,
+                         const wchar_t *offLabel, BOOL on)
+{
+    if (size < 8) return;
+    Scratch s;
+    if (!Scratch_Open(&s, size)) return;
+    int iw, ih;
+    InnerArea(size, size, &iw, &ih);
+    /* Same font for on and off, as in the tray, so the letter never jumps. */
+    int fontH = MinFont(FitFont(&s, onLabel, iw, ih), FitFont(&s, offLabel, iw, ih));
+    CellLook cell = on ? (CellLook){ onLabel,  lk->onColor,  lk->textColor, OnKind(lk)  }
+                       : (CellLook){ offLabel, lk->offColor, lk->textColor, OffKind(lk) };
+    PaintCell(dst, stride, x, y, size, size, &s, fontH, &cell, lk->darkTaskbar, lk->highContrast);
+    Scratch_Close(&s);
+}

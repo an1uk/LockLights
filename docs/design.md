@@ -191,6 +191,30 @@ hardware-only and invisible to Windows).
   flag. The path is repaired if the exe moves.
 - **Single instance** via a named mutex. A second launch opens Settings in
   the running instance.
+- **Taskbar band** (`band.c`, experimental, off by default): indicators
+  with words drawn on the taskbar left of the notification area.
+  - Windows 11 dropped toolbars/deskbands, so the band is a layered
+    (`UpdateLayeredWindow`, per-pixel alpha) child window of Explorer's
+    `Shell_TrayWnd`, placed from the legacy `TrayNotifyWnd`, which Windows
+    keeps sized to the notification area. Unsupported but widely used; if
+    it fails, the band hides and the tray indicators come back.
+  - The image is composed by hand: each indicator via the icon renderer
+    (`Icon_PaintIndicator`), text drawn white-on-black and used as
+    coverage (the second line in grey, so dimmer), then premultiplied.
+    Alpha is at least 1 everywhere so clicks between letters land on it.
+  - Sizes come from the taskbar's DPI and height: two lines from 40 units
+    tall (`LOCKLIGHTS_BAND_TWO_LINE_DIP`), else one line, else icons only,
+    else hidden, so it never covers the app buttons (`MSTaskSwWClass`).
+    Text widths use the wider of On/Off so nothing moves on a toggle.
+  - It re-places itself on `EVENT_OBJECT_LOCATIONCHANGE` from Explorer's
+    process only (coalesced by a 60 ms timer), on lock and setting
+    changes, and after Explorer restarts (TaskbarCreated). No window or
+    hook exists while the option is off.
+  - While it shows, the tray holds one plain app icon (id 101) for
+    Settings and the menu; `App_BandShown` swaps the icons whenever the
+    band appears or hides.
+  - Measured on Windows 11 at 125%: LockLights' private working set stays
+    about 76 KB with the band on.
 - **Command Palette Dock add-on** (`dock/`, optional): a PowerToys
   Command Palette extension (C#, from Microsoft's extension template,
   Native AOT in releases) that provides one Dock band via

@@ -56,6 +56,7 @@
 #define IDC_KEEP_BASE    1120   /* + lock index: Keep combo box */
 #define IDC_POPUPPOS     1130
 #define IDC_LBL_POPUPPOS 1131
+#define IDC_TASKBARBAND  1132
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -153,3 +154,4 @@
 #define IDS_POS_THIRD       339   /* "A third down" */
 #define IDS_POS_CENTRE      340
 #define IDS_POS_TWOTHIRDS   341   /* "Two thirds down" */
+#define IDS_CHK_BAND        342   /* taskbar band (experimental) */

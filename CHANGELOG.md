@@ -7,6 +7,12 @@ provenance for each version are on the
 
 ## Unreleased
 
+- **Indicators on the taskbar (experimental, off by default)**: wide "Caps
+  Lock On" indicators drawn on the taskbar next to the notification area,
+  sized from the taskbar (two lines, one line or icons only). While shown,
+  the tray keeps one LockLights icon for Settings instead of the indicator
+  icons.
+
 - **Pop-up position**: show the pop-up at the top, a third of the way down,
   in the centre, two thirds of the way down or at the bottom of the screen (Settings > Behaviour, under
   the pop-up option).

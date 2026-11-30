@@ -74,4 +74,5 @@ BEGIN
     339 "A um terço do topo"
     340 "Centro"
     341 "A dois terços do topo"
+    342 "Mostrar indicadores na &barra de tarefas (experimental)"
 END

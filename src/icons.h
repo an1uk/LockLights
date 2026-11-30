@@ -44,3 +44,11 @@ HICON Icon_CreateCombined(const IconLook *look, int n,
                           const wchar_t *const *offLabels,
                           const COLORREF *onColors,
                           const BOOL *states, int size);
+
+/* Paint one indicator (its on or off look, matching Icon_CreatePair) as a
+ * size x size square at (x, y) of a 32-bpp top-down buffer of straight
+ * (non-premultiplied) ARGB pixels, stride pixels wide. Used by the
+ * taskbar band, which composes its own window image. */
+void Icon_PaintIndicator(DWORD *dst, int stride, int x, int y, int size,
+                         const IconLook *look, const wchar_t *onLabel,
+                         const wchar_t *offLabel, BOOL on);

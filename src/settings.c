@@ -97,6 +97,7 @@ void Settings_Defaults(Settings *s)
     s->popup       = FALSE;
     s->popupPos    = POS_BOTTOM;
     s->combine     = FALSE;
+    s->taskbarBand = FALSE;
     s->updateCheck = TRUE;
     StringCchCopyW(s->lang, ARRAYSIZE(s->lang), L"auto");
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -136,6 +137,7 @@ void Settings_Load(Settings *s)
     GetPrivateProfileStringW(L"General", L"PopupPosition", L"Bottom", name, 16, ini);
     s->popupPos    = LookupName(name, POS_NAMES, POS_COUNT, POS_BOTTOM);
     s->combine     = GetPrivateProfileIntW(L"General", L"Combine",     s->combine,     ini) != 0;
+    s->taskbarBand = GetPrivateProfileIntW(L"General", L"TaskbarBand", s->taskbarBand, ini) != 0;
     s->updateCheck = GetPrivateProfileIntW(L"General", L"CheckForUpdates", s->updateCheck, ini) != 0;
     GetPrivateProfileStringW(L"General", L"Language", L"auto", s->lang, ARRAYSIZE(s->lang), ini);
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -190,6 +192,7 @@ BOOL Settings_Save(const Settings *s)
     WritePrivateProfileStringW(L"General", L"Popup",       s->popup       ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"PopupPosition", s->popupPos >= 0 && s->popupPos < POS_COUNT ? POS_NAMES[s->popupPos] : L"Bottom", ini);
     WritePrivateProfileStringW(L"General", L"Combine",     s->combine     ? L"1" : L"0", ini);
+    WritePrivateProfileStringW(L"General", L"TaskbarBand", s->taskbarBand ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"CheckForUpdates", s->updateCheck ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Language", s->lang, ini);
     /* Remove keys from pre-release builds. */

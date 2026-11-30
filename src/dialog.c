@@ -212,7 +212,8 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_PRESETS, IDS_BTN_PRESETS },
     { IDC_LBL_ONSTYLE, IDS_LBL_ONSTYLE }, { IDC_LBL_OFFSTYLE, IDS_LBL_OFFSTYLE },
     { IDC_CLICKTOGGLE, IDS_CHK_CLICK }, { IDC_POPUP, IDS_CHK_POPUP },
-    { IDC_LBL_POPUPPOS, IDS_LBL_POPUPPOS }, { IDC_COMBINE, IDS_CHK_COMBINE },   { IDC_AUTOSTART, IDS_CHK_STARTUP },
+    { IDC_LBL_POPUPPOS, IDS_LBL_POPUPPOS }, { IDC_COMBINE, IDS_CHK_COMBINE },
+    { IDC_TASKBARBAND, IDS_CHK_BAND },   { IDC_AUTOSTART, IDS_CHK_STARTUP },
     { IDC_UPDATES, IDS_CHK_UPDATES },   { IDC_LBL_LANGUAGE, IDS_LBL_LANGUAGE },
     { IDC_RESET, IDS_BTN_RESET }, { IDOK, IDS_BTN_OK },
     { IDCANCEL, IDS_BTN_CANCEL }, { IDC_APPLY, IDS_BTN_APPLY },
@@ -288,6 +289,7 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     SendMessageW(pos, CB_SETCURSEL, (WPARAM)s->popupPos, 0);
     EnablePopupPos(d, s->popup);
     Check(d, IDC_COMBINE,     s->combine);
+    Check(d, IDC_TASKBARBAND, s->taskbarBand);
     Check(d, IDC_UPDATES,     s->updateCheck);
     Check(d, IDC_AUTOSTART,   autostart);
     g_loading = FALSE;
@@ -317,6 +319,7 @@ static void ReadControls(HWND d)
     sel = SendDlgItemMessageW(d, IDC_POPUPPOS, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < POS_COUNT) g_edit.popupPos = (int)sel;
     g_edit.combine     = Checked(d, IDC_COMBINE);
+    g_edit.taskbarBand = Checked(d, IDC_TASKBARBAND);
     g_edit.updateCheck = Checked(d, IDC_UPDATES);
     sel = SendDlgItemMessageW(d, IDC_LANGUAGE, CB_GETCURSEL, 0, 0);
     StringCchCopyW(g_edit.lang, ARRAYSIZE(g_edit.lang),

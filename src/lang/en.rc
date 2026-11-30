@@ -85,4 +85,5 @@ BEGIN
     339 "A third down"
     340 "Centre"
     341 "Two thirds down"
+    342 "Show indicators on the &taskbar (experimental)"
 END
