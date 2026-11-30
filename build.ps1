@@ -1,7 +1,13 @@
-# Builds build/LockLights.exe with a MinGW-w64 toolchain (LLVM-MinGW or GCC).
-#   powershell -ExecutionPolicy Bypass -File build.ps1 [-Debug]
-param([switch]$Debug)
+# Builds build\<arch>\LockLights.exe with LLVM-MinGW (or another MinGW-w64).
+#   powershell -ExecutionPolicy Bypass -File build.ps1 [-Arch x64|arm64] [-Werror] [-Debug]
+param(
+    [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64',
+    [switch]$Werror,
+    [switch]$Debug
+)
 $ErrorActionPreference = 'Stop'
+
+$triple = @{ x64 = 'x86_64-w64-mingw32'; arm64 = 'aarch64-w64-mingw32' }[$Arch]
 
 function Find-Tool([string[]]$names) {
     foreach ($n in $names) {
@@ -19,18 +25,20 @@ function Find-Tool([string[]]$names) {
     return $null
 }
 
-$cc      = Find-Tool 'x86_64-w64-mingw32-clang', 'x86_64-w64-mingw32-gcc', 'gcc'
-$windres = Find-Tool 'x86_64-w64-mingw32-windres', 'windres'
+$ccNames = @("$triple-clang", "$triple-gcc")
+if ($Arch -eq 'x64') { $ccNames += 'gcc' }
+$cc      = Find-Tool $ccNames
+$windres = Find-Tool @("$triple-windres") + $(if ($Arch -eq 'x64') { @('windres') } else { @() })
 if (-not $cc -or -not $windres) {
-    throw "MinGW-w64 toolchain not found. Install one with: winget install MartinStorsjo.LLVM-MinGW.UCRT"
+    throw "No $Arch MinGW-w64 toolchain found. Install LLVM-MinGW with: winget install MartinStorsjo.LLVM-MinGW.UCRT"
 }
 
 $root = $PSScriptRoot
 $src  = Join-Path $root 'src'
-$out  = Join-Path $root 'build'
+$out  = Join-Path $root "build\$Arch"
 New-Item -ItemType Directory -Force $out | Out-Null
 
-Write-Host "Compiler: $cc"
+Write-Host "Compiler ($Arch): $cc"
 
 # Resources (run from src so relative paths in the .rc resolve).
 $resObj = Join-Path $out 'LockLights.res.o'
@@ -42,8 +50,9 @@ try {
 
 $cflags = @('-std=c11', '-Wall', '-Wextra', '-municode', '-mwindows',
             '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-DWINVER=0x0A00')
-if ($Debug) { $cflags += '-g', '-O0' }
-else        { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections' }
+if ($Werror) { $cflags += '-Werror' }
+if ($Debug)  { $cflags += '-g', '-O0' }
+else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections' }
 
 $sources = Get-ChildItem $src -Filter *.c | ForEach-Object FullName
 $libs    = '-luser32', '-lgdi32', '-lshell32', '-lcomdlg32', '-ladvapi32', '-lwtsapi32'

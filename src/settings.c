@@ -83,8 +83,13 @@ void Settings_Defaults(Settings *s)
     s->offColor  = DEFAULT_OFF_COLOR;
     s->textColor = DEFAULT_TEXT_COLOR;
     s->style     = STYLE_LIT;
-    s->offStyle  = OFF_UNLIT;    for (int i = 0; i < LOCK_COUNT; i++) {
-        s->lock[i].show = LOCKS[i].defShow;
+    s->offStyle  = OFF_UNLIT;
+    s->clickToggle = TRUE;
+    s->popup       = FALSE;
+    s->combine     = FALSE;
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        s->lock[i].show    = LOCKS[i].defShow;
+        s->lock[i].hideOff = FALSE;
         StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
         StringCchCopyW(s->lock[i].off, LABEL_MAX, LOCKS[i].defOff);
     }
@@ -109,9 +114,14 @@ void Settings_Load(Settings *s)
     GetPrivateProfileStringW(L"General", L"OnStyle", L"", name, 16, ini);
     s->style = LookupName(name, STYLE_NAMES, STYLE_COUNT, s->style);
     GetPrivateProfileStringW(L"General", L"OffStyle", L"", name, 16, ini);
-    s->offStyle = LookupName(name, OFF_NAMES, OFF_COUNT, s->offStyle);    for (int i = 0; i < LOCK_COUNT; i++) {
+    s->offStyle = LookupName(name, OFF_NAMES, OFF_COUNT, s->offStyle);
+    s->clickToggle = GetPrivateProfileIntW(L"General", L"ClickToggle", s->clickToggle, ini) != 0;
+    s->popup       = GetPrivateProfileIntW(L"General", L"Popup",       s->popup,       ini) != 0;
+    s->combine     = GetPrivateProfileIntW(L"General", L"Combine",     s->combine,     ini) != 0;
+    for (int i = 0; i < LOCK_COUNT; i++) {
         LockCfg *c = &s->lock[i];
-        c->show = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
+        c->show    = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
+        c->hideOff = GetPrivateProfileIntW(LOCKS[i].key, L"HideWhenOff", c->hideOff, ini) != 0;
         GetPrivateProfileStringW(LOCKS[i].key, L"OnLabel",  LOCKS[i].defOn,  c->on,  LABEL_MAX, ini);
         GetPrivateProfileStringW(LOCKS[i].key, L"OffLabel", LOCKS[i].defOff, c->off, LABEL_MAX, ini);
     }
@@ -143,6 +153,9 @@ BOOL Settings_Save(const Settings *s)
         WritePrivateProfileStringW(L"General", L"OnStyle", STYLE_NAMES[s->style], ini);
     if (s->offStyle >= 0 && s->offStyle < OFF_COUNT)
         WritePrivateProfileStringW(L"General", L"OffStyle", OFF_NAMES[s->offStyle], ini);
+    WritePrivateProfileStringW(L"General", L"ClickToggle", s->clickToggle ? L"1" : L"0", ini);
+    WritePrivateProfileStringW(L"General", L"Popup",       s->popup       ? L"1" : L"0", ini);
+    WritePrivateProfileStringW(L"General", L"Combine",     s->combine     ? L"1" : L"0", ini);
     /* Remove keys from pre-release builds. */
     WritePrivateProfileStringW(L"General", L"Style", NULL, ini);
     WritePrivateProfileStringW(L"General", L"MatchLabelSize", NULL, ini);
@@ -150,6 +163,7 @@ BOOL Settings_Save(const Settings *s)
     for (int i = 0; i < LOCK_COUNT; i++) {
         const LockCfg *c = &s->lock[i];
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"Show", c->show ? L"1" : L"0", ini);
+        ok &= WritePrivateProfileStringW(LOCKS[i].key, L"HideWhenOff", c->hideOff ? L"1" : L"0", ini);
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"OnLabel",  c->on,  ini);
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"OffLabel", c->off, ini);
     }

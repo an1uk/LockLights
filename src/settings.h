@@ -7,6 +7,7 @@
 
 typedef struct {
     BOOL    show;
+    BOOL    hideOff;          /* only show the icon while the lock is on */
     wchar_t on[LABEL_MAX];
     wchar_t off[LABEL_MAX];
 } LockCfg;
@@ -15,15 +16,19 @@ typedef struct {
     COLORREF onColor;
     COLORREF offColor;
     COLORREF textColor;
-    int      style;      /* STYLE_* look of the "on" icons  */
-    int      offStyle;   /* OFF_* look of the "off" icons   */    LockCfg  lock[LOCK_COUNT];
+    int      style;       /* STYLE_* look of the "on" icons            */
+    int      offStyle;    /* OFF_* look of the "off" icons             */
+    BOOL     clickToggle; /* clicking an icon toggles its lock          */
+    BOOL     popup;       /* brief on-screen pop-up when a lock changes */
+    BOOL     combine;     /* all indicators in one tray icon            */
+    LockCfg  lock[LOCK_COUNT];
 } Settings;
 
 #define DEFAULT_ON_COLOR   RGB(0x2E, 0xA0, 0x43)
 #define DEFAULT_OFF_COLOR  RGB(0x6E, 0x76, 0x81)
 #define DEFAULT_TEXT_COLOR RGB(0xFF, 0xFF, 0xFF)
 
-/* INI / UI names of the looks, indexed by STYLE_* and OFF_*. */
+/* INI names of the looks, indexed by STYLE_* and OFF_*. */
 extern const wchar_t *const STYLE_NAMES[STYLE_COUNT];
 extern const wchar_t *const OFF_NAMES[OFF_COUNT];
 

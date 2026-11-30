@@ -18,16 +18,27 @@ enum {
 };
 
 typedef struct {
-    const wchar_t *onLabel, *offLabel;
     COLORREF onColor, offColor, textColor;
-    int      onStyle;     /* STYLE_* */
-    int      offStyle;    /* OFF_*   */
-    BOOL     darkTaskbar; /* pick shades that suit the taskbar's theme */
-} IconPairSpec;
+    int      onStyle;       /* STYLE_* */
+    int      offStyle;      /* OFF_*   */
+    BOOL     darkTaskbar;   /* pick shades that suit the taskbar        */
+    BOOL     highContrast;  /* use the colours exactly, no shading      */
+} IconLook;
 
 /* Render a lock's size x size "on" and "off" icons: rounded squares with
  * the labels centred. The letter is the anchor: every look shares one
- * geometry, and both icons use the same font size (the smaller fit if
- * the two labels differ in width), so the letter never changes size when
- * the lock toggles. Caller owns both icons (DestroyIcon). */
-void Icon_CreatePair(const IconPairSpec *spec, int size, HICON *on, HICON *off);
+ * geometry and both icons use the same font size, so the letter never
+ * changes size when the lock toggles. Caller owns both icons. */
+void Icon_CreatePair(const IconLook *look, const wchar_t *onLabel,
+                     const wchar_t *offLabel, int size, HICON *on, HICON *off);
+
+/* Grid used to combine n indicators into one icon. */
+void Icon_CombinedGrid(int n, int *cols, int *rows);
+
+/* Render n indicators side by side in one size x size icon. states[k]
+ * picks the on or off label/look of cell k. All cells share one font
+ * size (fitted to every on and off label), so nothing jumps on toggle. */
+HICON Icon_CreateCombined(const IconLook *look, int n,
+                          const wchar_t *const *onLabels,
+                          const wchar_t *const *offLabels,
+                          const BOOL *states, int size);

@@ -1,0 +1,194 @@
+/* On-screen pop-up shown briefly when a lock changes ("Caps Lock On").
+ *
+ * The window is created on demand and destroyed as soon as it has faded
+ * out, so it costs nothing while hidden. It never takes focus, lets the
+ * mouse click through, and is skipped while a full-screen app, game or
+ * presentation is running. */
+
+#include <windows.h>
+#include <shellapi.h>
+#include <strsafe.h>
+#include "app.h"
+#include "osd.h"
+#include "resource.h"
+
+#define OSD_CLASS   L"LockLightsOsd"
+#define TIMER_HOLD  1
+#define TIMER_FADE  2
+#define HOLD_MS     1100
+#define FADE_STEP_MS 16
+#define ALPHA_MAX   240
+#define ALPHA_STEP  24
+
+static HWND g_osd;
+static int  g_lock;
+static BOOL g_on;
+static int  g_alpha;
+static UINT g_dpi = 96;
+
+static int Px(int dip) { return MulDiv(dip, (int)g_dpi, 96); }
+
+static HFONT MakeFont(void)
+{
+    return CreateFontW(-Px(16), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                       DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                       CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+}
+
+static void Text(wchar_t *buf, size_t cch)
+{
+    StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_Name(g_lock),
+                     App_Str(g_on ? IDS_ON : IDS_OFF));
+}
+
+/* Size and place the pop-up near the bottom of the monitor the mouse is on. */
+static void Layout(void)
+{
+    POINT pt;
+    GetCursorPos(&pt);
+    MONITORINFO mi = { sizeof mi, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 };
+    GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY), &mi);
+    RECT wa = mi.rcWork;
+
+    /* Move onto that monitor first so the window takes on its DPI. */
+    SetWindowPos(g_osd, NULL, (wa.left + wa.right) / 2, (wa.top + wa.bottom) / 2, 1, 1,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    g_dpi = GetDpiForWindow(g_osd);
+    if (!g_dpi) g_dpi = 96;
+
+    wchar_t text[96];
+    Text(text, ARRAYSIZE(text));
+    HDC dc = GetDC(g_osd);
+    HFONT f = MakeFont();
+    HGDIOBJ of = SelectObject(dc, f);
+    SIZE ts = { 0, 0 };
+    GetTextExtentPoint32W(dc, text, (int)wcslen(text), &ts);
+    SelectObject(dc, of);
+    DeleteObject(f);
+    ReleaseDC(g_osd, dc);
+
+    int w = Px(16) + Px(32) + Px(12) + ts.cx + Px(20);
+    int h = Px(56);
+    int x = (wa.left + wa.right - w) / 2;
+    int y = wa.bottom - h - Px(72);
+    SetWindowPos(g_osd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
+    SetWindowRgn(g_osd, CreateRoundRectRgn(0, 0, w + 1, h + 1, Px(16), Px(16)), TRUE);
+}
+
+static void Paint(HWND h)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    RECT rc;
+    GetClientRect(h, &rc);
+
+    BOOL hc   = App_HighContrast();
+    BOOL dark = App_TaskbarIsDark();
+    COLORREF bg = hc ? GetSysColor(COLOR_WINDOW)     : dark ? RGB(0x2B, 0x2B, 0x2B) : RGB(0xF9, 0xF9, 0xF9);
+    COLORREF fg = hc ? GetSysColor(COLOR_WINDOWTEXT) : dark ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x1A, 0x1A, 0x1A);
+    HBRUSH b = CreateSolidBrush(bg);
+    FillRect(dc, &rc, b);
+    DeleteObject(b);
+
+    /* The lock's own tray icon, large. */
+    int isz = Px(32);
+    IconLook lk;
+    App_GetLook(&g_settings, &lk);
+    HICON on = NULL, off = NULL;
+    Icon_CreatePair(&lk, g_settings.lock[g_lock].on, g_settings.lock[g_lock].off, isz, &on, &off);
+    HICON ic = g_on ? on : off;
+    if (ic) DrawIconEx(dc, Px(16), (rc.bottom - isz) / 2, ic, isz, isz, 0, NULL, DI_NORMAL);
+    if (on)  DestroyIcon(on);
+    if (off) DestroyIcon(off);
+
+    wchar_t text[96];
+    Text(text, ARRAYSIZE(text));
+    HFONT f = MakeFont();
+    HGDIOBJ of = SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, fg);
+    RECT tr = { Px(16) + isz + Px(12), 0, rc.right, rc.bottom };
+    DrawTextW(dc, text, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+    SelectObject(dc, of);
+    DeleteObject(f);
+
+    /* Hairline border so a light pop-up stands out on light windows. */
+    HRGN rgn = CreateRoundRectRgn(0, 0, rc.right + 1, rc.bottom + 1, Px(16), Px(16));
+    HBRUSH edge = CreateSolidBrush(hc ? fg : dark ? RGB(0x45, 0x45, 0x45) : RGB(0xD0, 0xD0, 0xD0));
+    FrameRgn(dc, rgn, edge, 1, 1);
+    DeleteObject(edge);
+    DeleteObject(rgn);
+
+    EndPaint(h, &ps);
+}
+
+static LRESULT CALLBACK OsdProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_PAINT:
+        Paint(h);
+        return 0;
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+    case WM_TIMER:
+        if (wp == TIMER_HOLD) {
+            KillTimer(h, TIMER_HOLD);
+            SetTimer(h, TIMER_FADE, FADE_STEP_MS, NULL);
+        } else if (wp == TIMER_FADE) {
+            g_alpha -= ALPHA_STEP;
+            if (g_alpha <= 0) {
+                DestroyWindow(h);
+            } else {
+                SetLayeredWindowAttributes(h, 0, (BYTE)g_alpha, LWA_ALPHA);
+            }
+        }
+        return 0;
+    case WM_DESTROY:
+        g_osd = NULL;
+        return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+void Osd_Show(int lock, BOOL on)
+{
+    QUERY_USER_NOTIFICATION_STATE qs;
+    if (SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
+        (qs == QUNS_BUSY || qs == QUNS_RUNNING_D3D_FULL_SCREEN || qs == QUNS_PRESENTATION_MODE))
+        return;
+
+    static BOOL registered;
+    if (!registered) {
+        WNDCLASSEXW wc;
+        ZeroMemory(&wc, sizeof wc);
+        wc.cbSize        = sizeof wc;
+        wc.lpfnWndProc   = OsdProc;
+        wc.hInstance     = g_hInst;
+        wc.hCursor       = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+        wc.lpszClassName = OSD_CLASS;
+        if (!RegisterClassExW(&wc)) return;
+        registered = TRUE;
+    }
+    if (!g_osd) {
+        g_osd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED |
+                                WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+                                OSD_CLASS, L"", WS_POPUP, 0, 0, 1, 1,
+                                NULL, NULL, g_hInst, NULL);
+        if (!g_osd) return;
+    }
+
+    g_lock  = lock;
+    g_on    = on;
+    g_alpha = ALPHA_MAX;
+    KillTimer(g_osd, TIMER_FADE);
+    Layout();
+    SetLayeredWindowAttributes(g_osd, 0, (BYTE)g_alpha, LWA_ALPHA);
+    InvalidateRect(g_osd, NULL, TRUE);
+    ShowWindow(g_osd, SW_SHOWNOACTIVATE);
+    SetTimer(g_osd, TIMER_HOLD, HOLD_MS, NULL);
+}
+
+void Osd_Close(void)
+{
+    if (g_osd) DestroyWindow(g_osd);
+}

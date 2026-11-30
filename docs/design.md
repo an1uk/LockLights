@@ -8,8 +8,8 @@ The overriding goal is to be as light as possible: a tiny exe, ~2 MB of
 memory and zero CPU while idle. It also has to be configurable and able to
 start with Windows.
 
-**Non-goals:** an installer, auto-update, cross-platform support, and Fn Lock
-(which is hardware-only and invisible to Windows).
+**Non-goals:** auto-update, cross-platform support, and Fn Lock (which is
+hardware-only and invisible to Windows).
 
 ## Approaches considered
 
@@ -50,11 +50,44 @@ start with Windows.
   is a ring plus label on a transparent background (the Windows idiom for
   inactive). Both derive their shades from the off colour and the taskbar
   theme.
-- **Taskbar theme**: read from `SystemUsesLightTheme` (the taskbar and
-  Start menu setting, not `AppsUseLightTheme`), defaulting to dark if
-  absent. It is re-checked on `WM_SETTINGCHANGE` (`"ImmersiveColorSet"`)
-  and the icons are rebuilt only when it actually changes. The Settings
-  window itself stays light: Win32 dialogs have no supported dark mode.
+- **Taskbar colour** decides the shading. It comes from
+  `SystemUsesLightTheme` (the taskbar and Start menu setting, not
+  `AppsUseLightTheme`), defaulting to dark if absent. If "Show accent
+  colour on Start and taskbar" (`ColorPrevalence`) is on, the accent's
+  menu shade (`AccentColorMenu`) is used. In high contrast it is the
+  system window colour. "Dark" is then judged from the colour's
+  luminance. It is re-checked on `WM_SETTINGCHANGE`, `WM_SYSCOLORCHANGE`
+  and `WM_DWMCOLORIZATIONCOLORCHANGED`, and the icons are rebuilt only
+  when the colour, the high-contrast state or the icon size changed. The
+  Settings window itself stays light: Win32 dialogs have no supported
+  dark mode.
+- **High contrast** overrides the chosen looks: "on" is a flat square in
+  the theme's highlight colours, and "off" is an outline in its text
+  colour.
+- **Click to toggle** sends the lock's key with `SendInput`. Num Lock and
+  Insert are flagged as extended keys, and a 300 ms debounce stops a
+  double click, or Enter on a focused tray icon (which Windows reports
+  twice), from toggling straight back.
+- **Hide when off** sets `NIS_HIDDEN` rather than deleting the icon, so it
+  keeps its tray position.
+- **Combined icon** paints one cell per visible lock into a single icon
+  (1 to 2 in a row, otherwise a near-square grid). The renderer paints
+  cells as rounded rectangles into a shared bitmap; all cells share one
+  font fitted to every on and off label. Clicks are mapped to a cell
+  using `Shell_NotifyIconGetRect`.
+- **Pop-up** (`osd.c`) is a layered, click-through, never-activated window
+  created on demand and destroyed after fading, so it costs nothing while
+  hidden. `SHQueryUserNotificationState` skips it during full-screen
+  games and presentations.
+- **Fallback**: if Raw Input cannot be registered, a 1 s timer re-reads the
+  states. This is the only polling, and it only exists in that case.
+- **Shutdown**: `--exit` posts `WM_CLOSE` to the running copy and waits for
+  it, which the uninstaller uses. Restart Manager's
+  `WM_ENDSESSION`/`ENDSESSION_CLOSEAPP` is honoured, and
+  `RegisterApplicationRestart` lets the installer restart the app after an
+  upgrade.
+- **Strings** are in a resource string table (`App_Str` caches them) so the
+  app can be translated without code changes.
 - **The letter is the anchor**: every look shares one full-size square and
   one label area, so the letter is the same size in every style. Effects
   work around it: Glow is an inner bloom along the edge that spills into
@@ -89,8 +122,18 @@ start with Windows.
 - **Working set** is trimmed after start-up and after the Settings dialog
   closes.
 
+## Releases
+
+Built only in CI (`.github/workflows/build.yml`) with a pinned,
+checksum-verified LLVM-MinGW. The build uses `-Werror` for x64 and ARM64,
+runs a smoke test and a renderer test, then produces an Inno Setup
+installer (per-user, both architectures) and portable zips. It writes
+SHA-256 checksums, attests build provenance and publishes the release.
+CodeQL and OpenSSF Scorecard run separately, and Dependabot keeps the
+pinned actions current. See [publishing.md](publishing.md).
+
 ## Measured (v1.0.0, Windows 11, LLVM-MinGW)
 
-- Exe: 94 KB (about half of that is the multi-size app icon).
-- Memory: working set ~1.7-2.5 MB, private ~2.5 MB.
+- Exe: about 89 KB (x64) and 86 KB (ARM64).
+- Memory: working set about 0.6-2.5 MB, private about 1.7-2.5 MB.
 - CPU: no measurable increase over 60 s idle.

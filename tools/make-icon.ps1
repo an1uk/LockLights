@@ -9,7 +9,9 @@ Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
 
 $out   = Join-Path $PSScriptRoot '..\res\LockLights.ico'
-$sizes = 16, 20, 24, 32, 40, 48, 64, 256
+# Windows scales between these when needed; 40 and 64 px add ~20 KB for
+# little visible gain.
+$sizes = 16, 20, 24, 32, 48, 256
 
 function New-RoundedPath([single]$x, [single]$y, [single]$w, [single]$h, [single]$r) {
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath

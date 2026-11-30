@@ -1,105 +1,146 @@
 # LockLights
 
+[![build](https://github.com/an1uk/LockLights/actions/workflows/build.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/build.yml)
+[![CodeQL](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/an1uk/LockLights/badge)](https://scorecard.dev/viewer/?uri=github.com/an1uk/LockLights)
+
 **Tiny keyboard lock indicators for the Windows notification area.**
 
-Many keyboards and laptops have no Caps Lock or Num Lock lights. LockLights
-puts one small icon per lock key in the system tray: **green when the lock
-is on, grey when it is off**.
+Many keyboards and laptops have no Caps Lock or Num Lock lights, and many
+laptops have no Num Lock or Scroll Lock key at all. LockLights puts one small
+icon per lock key in the system tray, lit when the lock is on and unlit when
+it is off. **Click an icon to turn its lock on or off.**
+
+![Every icon look on dark and light taskbars](docs/images/looks.png)
 
 | Lock | On | Off |
 |---|---|---|
-| Caps Lock | green **A** | grey **a** |
-| Num Lock | green **1** | grey **1** |
-| Scroll Lock *(optional)* | green **S** | grey **S** |
-| Insert *(optional)* | green **I** | grey **I** |
-| Kana *(optional)* | green **K** | grey **K** |
+| Caps Lock | **A** | **a** |
+| Num Lock | **1** | **1** |
+| Scroll Lock *(optional)* | **S** | **S** |
+| Insert *(optional)* | **I** | **I** |
+| Kana *(optional)* | **K** | **K** |
 
-Labels and colours are all configurable.
+Labels, colours and looks are all configurable.
 
 ## Why it is light
 
-- **~95 KB** single exe, no installer, no runtime, no dependencies.
-- **~2 MB** of memory.
-- **0% CPU when idle.** It does not poll. The app sleeps until Windows
-  tells it a lock key was pressed.
+- **About 90 KB** single exe, with no runtime and no dependencies. Native
+  builds for **x64 and ARM64**.
+- **About 2 MB** of memory.
+- **0% CPU when idle.** It doesn't poll: the app sleeps until Windows tells
+  it a lock key was pressed.
 - Written in plain C against the Win32 API.
 
 ## Install
 
-1. Download `LockLights.zip` from the
-   [latest release](https://github.com/an1uk/LockLights/releases/latest)
-   and extract `LockLights.exe` anywhere you like.
-2. Run it. Right-click an icon and choose **Settings...** to tick
-   **Start with Windows**.
+Download from the [latest release](https://github.com/an1uk/LockLights/releases/latest):
 
-> Windows SmartScreen may warn that the app is unrecognised because the
-> exe is not code-signed. Choose **More info > Run anyway**, or build it
-> yourself from source (below).
+- **`LockLights-<version>-setup.exe`**: the installer. It needs no
+  administrator rights, works on x64 and ARM64 PCs, and can set LockLights to
+  start with Windows.
+- **`LockLights-<version>-portable-x64.zip`** or **`-arm64.zip`**: just the
+  exe. Extract it anywhere and run it.
+
+Or use a package manager:
+
+```powershell
+scoop bucket add locklights https://github.com/an1uk/LockLights
+scoop install locklights
+```
+
+> Windows SmartScreen may warn that the app is unrecognised because it is
+> not yet code-signed. Choose **More info > Run anyway**, verify the
+> download (below), or build it yourself.
+
+### Verify your download
+
+Every release file is built by GitHub Actions from the tagged source code,
+never on a developer's PC. Each release lists SHA-256 checksums
+(`Get-FileHash <file>` in PowerShell) and carries signed build provenance,
+which you can check with the GitHub CLI:
+
+```powershell
+gh attestation verify LockLights-1.0.0-setup.exe -R an1uk/LockLights
+```
+
+See [SECURITY.md](SECURITY.md) for more, including what LockLights does
+(and doesn't do) with your keyboard.
 
 ### Keeping the icons visible (Windows 11)
 
 Windows decides where tray icons go and starts new ones in the hidden
-overflow (**^**) menu. To keep them on the taskbar:
+overflow (**^**) menu. To keep them on the taskbar, open **Settings >
+Personalization > Taskbar > Other system tray icons** and switch on each
+**LockLights** entry. You can also drag the icons out of the overflow menu
+and arrange them side by side. Windows remembers their position.
 
-**Settings > Personalization > Taskbar > Other system tray icons**, then
-switch on each **LockLights** entry. You can also drag the icons out of
-the overflow menu and arrange them side by side. Windows remembers their
-position.
+## Using it
 
-## Settings
+- **Click** an icon to turn that lock on or off.
+- **Right-click** any icon for **Settings...**, **About** and **Exit**.
 
-Right-click any LockLights icon and choose **Settings...**, or double-click
-an icon. You can:
+### Settings
 
-- choose which locks to show
-- set the label shown when each lock is on or off (1-4 characters; 1-2
-  are easiest to read at tray size)
-- pick the on, off and text colours
-- choose an **On style**:
-  - **Lit**: shaded like a lit LED, with a bright centre and a deeper rim
-    (the default)
+- **Indicators**: choose which locks to show, the label shown when each is
+  on or off (1 to 4 characters; 1 or 2 are easiest to read), and **Hide
+  when off** to show a lock's icon only while it is on.
+- **Appearance**: the on, off and text colours, with **Presets** (green,
+  blue, amber, or your Windows accent colour; blue and amber are easier to
+  tell from grey for many colour-blind people). Then pick an **On style**:
+  - **Lit**: shaded like a lit LED (the default)
+  - **Glow**: lit, with light gathering along the edge
   - **Flat**: a solid square
-  - **Glow**: lit, with light gathering along the edge and spilling softly
-    into the rounded corners
-- choose an **Off style**:
-  - **Unlit**: a dim, recessed LED with a muted label (the default)
-  - **Outline**: a hollow square and label, the clearest "inactive" look
+
+  and an **Off style**:
+  - **Unlit**: a dim, recessed LED (the default)
+  - **Outline**: a hollow square, the clearest "inactive" look
   - **Flat**: a solid grey square
-- turn **Start with Windows** on or off
+- **Behaviour**:
+  - **Click an icon to turn its lock on or off** (on by default; when off,
+    a click opens Settings)
+  - **Show a pop-up when a lock changes**: a brief "Caps Lock On" pop-up
+    near the bottom of the screen, skipped while a full-screen game or
+    presentation is running
+  - **Combine all indicators into one icon**: one tray icon with a cell
+    for each lock; click a cell to toggle that lock
+  - **Start with Windows**
 
-The label is always drawn at the same, largest size in every style, on
-and off, so it never changes size when a lock toggles. The effects are
-drawn around the letter rather than taking room from it.
+The letter is always drawn at the same size in every look, on and off, so
+it never changes size when a lock toggles.
 
-LockLights follows the Windows taskbar theme (light or dark): Unlit,
-Outline and Glow adjust their shades so they suit the taskbar, and they
-update as soon as you switch themes. The preview in Settings is drawn on
-your taskbar's colour.
-
-The settings window also has an **About LockLights** link, which shows
-the version and a link to this page.
-
-Running `LockLights.exe` again while it is already running also opens
-Settings. That helps if you have hidden the icons. **Exit** is on the
-right-click menu.
+LockLights follows the taskbar's theme: light or dark, the accent colour
+if you show it on the taskbar, and Windows high-contrast themes (where it
+uses the theme's own colours). It updates straight away when you change
+them.
 
 Settings are stored in `%APPDATA%\LockLights\LockLights.ini`.
-**Portable mode:** if a `LockLights.ini` file exists next to the exe,
-that file is used instead, so nothing is written elsewhere. "Start with
-Windows" uses the standard per-user `Run` registry key, and nothing else
-is written to the registry.
+**Portable mode:** if a `LockLights.ini` file exists next to the exe, that
+file is used instead. "Start with Windows" uses the standard per-user `Run`
+registry key, and nothing else is written to the registry.
+
+### Command line
+
+| Switch | Effect |
+|---|---|
+| `--settings` | Open Settings (in the copy that is already running, if any). |
+| `--exit` | Close a running copy and wait for it to exit. |
+
+Running `LockLights.exe` again while it is running also opens Settings,
+which helps if every icon is hidden.
 
 ## Limitations
 
 - **Fn Lock** is handled inside the keyboard hardware and is invisible to
-  Windows, so it cannot be shown.
+  Windows, so it can't be shown.
 - **Insert** shows Windows' Insert toggle. Each application tracks its own
   overtype mode, so it may not match what a given app is doing.
 - **Kana** is only meaningful with a Japanese keyboard layout.
+- While the PC is locked, the Windows sign-in screen controls the lock keys.
 
 ## Build from source
 
-You need a MinGW-w64 toolchain. The easiest is LLVM-MinGW:
+You need [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw):
 
 ```powershell
 winget install MartinStorsjo.LLVM-MinGW.UCRT
@@ -108,29 +149,34 @@ winget install MartinStorsjo.LLVM-MinGW.UCRT
 Then build:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build.ps1
+powershell -ExecutionPolicy Bypass -File build.ps1 -Arch x64     # or -Arch arm64
 ```
 
-This produces `build\LockLights.exe`. GCC from MSYS2 or the MinGW-w64
-builds works too. `tools\make-icon.ps1` regenerates the app icon in
-`res\`.
+This produces `build\<arch>\LockLights.exe`. Other tools:
+
+- `tools\render-preview.ps1` regenerates the image above from the renderer.
+- `tools\make-icon.ps1` regenerates the app icon.
+- `installer\LockLights.iss` is the Inno Setup installer script.
+
+[docs/publishing.md](docs/publishing.md) explains releases, Scoop, winget
+and code signing.
 
 ## How it works
 
 - A hidden window receives keyboard events via **Raw Input**. Unlike a
-  low-level keyboard hook, Raw Input does not sit in the system's input
-  path, so it cannot slow down typing. LockLights only looks at which
-  lock key went down and never records anything typed.
+  low-level keyboard hook, Raw Input doesn't sit in the system's input
+  path, so it can't slow down typing.
 - About 30 ms after a lock key press, the app reads the lock states and
-  updates only the icons that changed.
-- To catch changes it could not see (for example while an administrator
-  window had focus, or across sleep and remote sessions), it also
-  re-checks when the active window changes, on resume and on unlock.
+  updates only what changed.
+- To catch changes it couldn't see (an administrator window had focus,
+  sleep, remote sessions), it also re-checks when the active window
+  changes, on resume and on unlock.
 - Icons are drawn at runtime at the taskbar's DPI, so they stay sharp at
-  any display scaling.
-- If Explorer restarts, the icons are added back automatically.
+  any display scaling. If Explorer restarts, the icons come back
+  automatically.
+- All text is in a resource string table, ready for translation.
 
-See [docs/design.md](docs/design.md) for the full design notes.
+See [docs/design.md](docs/design.md) for the design notes.
 
 ## License
 

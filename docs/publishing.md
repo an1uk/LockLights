@@ -1,0 +1,68 @@
+# Publishing a release
+
+## 1. Release
+
+1. Set `APP_VERSION` (and the `APP_VER_*` numbers) in `src/resource.h`.
+2. Commit, then tag and push:
+
+   ```
+   git tag v1.2.3
+   git push origin v1.2.3
+   ```
+
+The **build** workflow then builds x64 and ARM64 with warnings as errors,
+smoke-tests the app, builds the installer and portable zips, writes
+`SHA256SUMS.txt`, attests build provenance and publishes the GitHub Release.
+It refuses to publish if the tag doesn't match `APP_VERSION`.
+
+Optional: add a repository secret `VT_API_KEY` (a free
+[VirusTotal](https://www.virustotal.com) API key) and the workflow also
+scans each download and adds the report links to the release notes.
+
+## 2. Scoop and winget
+
+After the release is published:
+
+```
+powershell -ExecutionPolicy Bypass -File tools/update-packaging.ps1 -Version 1.2.3
+```
+
+This writes `bucket/locklights.json` (this repository doubles as a Scoop
+bucket) and `packaging/winget/1.2.3/`. Commit both.
+
+- **Scoop** users install with:
+
+  ```
+  scoop bucket add locklights https://github.com/an1uk/LockLights
+  scoop install locklights
+  ```
+
+- **winget** needs a one-time submission to Microsoft's package repository,
+  made from your GitHub account:
+
+  ```
+  winget install Microsoft.WingetCreate
+  wingetcreate submit --token <GitHub token> packaging/winget/1.2.3
+  ```
+
+  After Microsoft's checks pass, users can run `winget install an1uk.LockLights`.
+
+## 3. Code signing (SignPath Foundation)
+
+Unsigned apps show a Windows SmartScreen warning ("Windows protected your
+PC"). The [SignPath Foundation](https://signpath.org) signs open-source
+projects for free, with a certificate issued to the foundation.
+
+1. Apply at <https://signpath.org/apply> with the repository URL. The
+   project must be open source, actively maintained, and build its release
+   files in CI. LockLights already meets the CI requirements.
+2. Once accepted, SignPath gives you an organization id, a project slug and
+   an API token. Add the token as the repository secret
+   `SIGNPATH_API_TOKEN`.
+3. In `.github/workflows/build.yml`, after "Package and checksum", add a step
+   using `signpath/github-action-submit-signing-request` (pinned to a commit)
+   that submits `build/x64/LockLights.exe`, `build/arm64/LockLights.exe` and
+   the installer, and waits for the signed files. Re-run the packaging step
+   on the signed files so the checksums match.
+
+SmartScreen reputation then builds up as people download the signed files.

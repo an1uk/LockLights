@@ -1,12 +1,19 @@
 #include "locks.h"
+#include "app.h"
+#include "resource.h"
 
 const LockDef LOCKS[LOCK_COUNT] = {
-    { L"Caps",   L"Caps Lock",   VK_CAPITAL, L"A", L"a", TRUE  },
-    { L"Num",    L"Num Lock",    VK_NUMLOCK, L"1", L"1", TRUE  },
-    { L"Scroll", L"Scroll Lock", VK_SCROLL,  L"S", L"S", FALSE },
-    { L"Insert", L"Insert",      VK_INSERT,  L"I", L"I", FALSE },
-    { L"Kana",   L"Kana",        VK_KANA,    L"K", L"K", FALSE },
+    { L"Caps",   VK_CAPITAL, L"A", L"a", TRUE  },
+    { L"Num",    VK_NUMLOCK, L"1", L"1", TRUE  },
+    { L"Scroll", VK_SCROLL,  L"S", L"S", FALSE },
+    { L"Insert", VK_INSERT,  L"I", L"I", FALSE },
+    { L"Kana",   VK_KANA,    L"K", L"K", FALSE },
 };
+
+const wchar_t *Locks_Name(int i)
+{
+    return App_Str(IDS_LOCK_BASE + (UINT)i);
+}
 
 BOOL Locks_IsTracked(UINT vk)
 {
@@ -31,4 +38,28 @@ void Locks_Read(BOOL out[LOCK_COUNT])
         for (int i = 0; i < LOCK_COUNT; i++)
             out[i] = (GetKeyState((int)LOCKS[i].vk) & 1) != 0;
     }
+}
+
+void Locks_Toggle(int i)
+{
+    /* Clicks can arrive twice in quick succession (a double click, or
+     * Enter on a focused tray icon), which would toggle straight back. */
+    static DWORD last[LOCK_COUNT];
+    DWORD now = GetTickCount();
+    if (last[i] && now - last[i] < 300) return;
+    last[i] = now;
+
+    UINT vk = LOCKS[i].vk;
+    INPUT in[2];
+    ZeroMemory(in, sizeof in);
+    in[0].type       = INPUT_KEYBOARD;
+    in[0].ki.wVk     = (WORD)vk;
+    in[0].ki.wScan   = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+    /* Num Lock and Insert are extended keys; without the flag Num Lock
+     * can be read as Pause. */
+    if (vk == VK_NUMLOCK || vk == VK_INSERT)
+        in[0].ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+    in[1] = in[0];
+    in[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+    SendInput(2, in, sizeof(INPUT));
 }

@@ -2,7 +2,8 @@
  *
  * Design notes:
  *  - Fully event driven: the thread sleeps in GetMessage until something
- *    happens, so idle CPU use is zero. Nothing polls.
+ *    happens, so idle CPU use is zero. Nothing polls (unless Raw Input
+ *    cannot be registered, when a 1 s check is the fallback).
  *  - Key presses arrive through Raw Input (RIDEV_INPUTSINK). Unlike a
  *    low-level keyboard hook this is not in the system input chain, so it
  *    cannot slow down typing.
@@ -11,7 +12,10 @@
  *    window changes, on resume and on session unlock.
  *  - The window is a hidden *top-level* window rather than a message-only
  *    one, because only top-level windows receive the "TaskbarCreated"
- *    broadcast sent when Explorer restarts. */
+ *    broadcast sent when Explorer restarts.
+ *
+ * Command line:  --settings  open Settings (in the running copy if any)
+ *                --exit      close a running copy and wait for it to end */
 
 #include <windows.h>
 #include <windowsx.h>
@@ -21,32 +25,65 @@
 #include <strsafe.h>
 #include "app.h"
 #include "icons.h"
+#include "osd.h"
 #include "resource.h"
 
 #define WND_CLASS     L"LockLightsWnd"
 #define MUTEX_NAME    L"Local\\LockLights.SingleInstance"
 
-#define TIMER_REFRESH 1  /* one-shot: read lock states shortly after an event */
-#define TIMER_RETRY   2  /* retry adding tray icons if Explorer is not ready  */
+#define COMBINED_ID   100 /* tray icon id in combined mode (separate: lock index) */
+
+#define TIMER_REFRESH 1   /* one-shot: read lock states shortly after an event */
+#define TIMER_RETRY   2   /* retry adding tray icons if Explorer is not ready  */
+#define TIMER_POLL    3   /* fallback only: Raw Input could not be registered  */
 
 #define REFRESH_DELAY_MS 30
 #define RETRY_DELAY_MS   2000
 #define RETRY_MAX        30
+#define POLL_MS          1000
 
 HINSTANCE g_hInst;
 Settings  g_settings;
 
-static HWND  g_hwnd;
-static UINT  g_msgTaskbarCreated;
-static HICON g_icons[LOCK_COUNT][2]; /* [lock][0 = off, 1 = on] */
-static int   g_iconSize;
-static BOOL  g_dark;                 /* taskbar theme the icons were built for */
-static BOOL  g_state[LOCK_COUNT];
-static BOOL  g_added[LOCK_COUNT];
-static int   g_retries;
+static HWND     g_hwnd;
+static UINT     g_msgTaskbarCreated;
+static HICON    g_icons[LOCK_COUNT][2]; /* separate mode: [lock][0 off, 1 on] */
+static HICON    g_combined;             /* combined mode                       */
+static int      g_iconSize;
+static COLORREF g_tbColor;              /* taskbar colour the icons suit       */
+static BOOL     g_hc;                   /* high contrast when icons were built */
+static BOOL     g_state[LOCK_COUNT];
+static BOOL     g_added[LOCK_COUNT];
+static BOOL     g_combinedAdded;
+static int      g_cellLock[LOCK_COUNT]; /* combined: lock shown in each cell   */
+static int      g_cellCount, g_cols, g_rows;
+static int      g_retries;
 static HWINEVENTHOOK g_fgHook;
 
-/* ---- icons ------------------------------------------------------------- */
+/* ---- strings ----------------------------------------------------------- */
+
+const wchar_t *App_Str(UINT id)
+{
+    static struct { UINT id; wchar_t *s; } cache[48];
+    static int count;
+    for (int i = 0; i < count; i++)
+        if (cache[i].id == id) return cache[i].s;
+
+    const wchar_t *res = NULL;
+    int len = LoadStringW(g_hInst, id, (LPWSTR)&res, 0); /* read-only, not terminated */
+    wchar_t *s = HeapAlloc(GetProcessHeap(), 0, ((size_t)len + 1) * sizeof(wchar_t));
+    if (!s) return L"";
+    if (len > 0) memcpy(s, res, (size_t)len * sizeof(wchar_t));
+    s[len > 0 ? len : 0] = 0;
+    if (count < (int)ARRAYSIZE(cache)) {
+        cache[count].id = id;
+        cache[count].s  = s;
+        count++;
+    }
+    return s;
+}
+
+/* ---- taskbar and theme ------------------------------------------------- */
 
 int App_TrayIconSize(void)
 {
@@ -57,19 +94,77 @@ int App_TrayIconSize(void)
     return GetSystemMetricsForDpi(SM_CXSMICON, dpi);
 }
 
-BOOL App_TaskbarIsDark(void)
+static DWORD RegDword(const wchar_t *key, const wchar_t *value, DWORD def)
 {
-    DWORD light = 0, size = sizeof light;
-    if (RegGetValueW(HKEY_CURRENT_USER,
-                     L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                     L"SystemUsesLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size) != ERROR_SUCCESS)
-        return TRUE; /* value absent: Windows' default taskbar is dark */
-    return light == 0;
+    DWORD v = 0, size = sizeof v;
+    if (RegGetValueW(HKEY_CURRENT_USER, key, value, RRF_RT_REG_DWORD, NULL, &v, &size) != ERROR_SUCCESS)
+        return def;
+    return v;
+}
+
+BOOL App_HighContrast(void)
+{
+    HIGHCONTRASTW hc = { sizeof hc, 0, NULL };
+    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) &&
+           (hc.dwFlags & HCF_HIGHCONTRASTON);
 }
 
 COLORREF App_TaskbarColor(void)
 {
-    return App_TaskbarIsDark() ? RGB(0x20, 0x20, 0x20) : RGB(0xEE, 0xEE, 0xEE);
+    if (App_HighContrast()) return GetSysColor(COLOR_WINDOW);
+
+    const wchar_t *pers = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+    /* SystemUsesLightTheme is the taskbar/Start theme (AppsUseLightTheme is
+     * for apps). Absent means Windows' default: a dark taskbar. */
+    BOOL light = RegDword(pers, L"SystemUsesLightTheme", 0) != 0;
+    if (!light && RegDword(pers, L"ColorPrevalence", 0)) {
+        /* "Show accent colour on Start and taskbar": the taskbar uses the
+         * accent palette's menu shade (stored as 0xAABBGGRR). */
+        DWORD abgr = RegDword(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent",
+                              L"AccentColorMenu", 0);
+        if (abgr) return abgr & 0x00FFFFFF;
+    }
+    return light ? RGB(0xEE, 0xEE, 0xEE) : RGB(0x20, 0x20, 0x20);
+}
+
+BOOL App_TaskbarIsDark(void)
+{
+    COLORREF c = App_TaskbarColor();
+    return (GetRValue(c) * 299 + GetGValue(c) * 587 + GetBValue(c) * 114) / 1000 < 128;
+}
+
+COLORREF App_AccentColor(void)
+{
+    DWORD abgr = RegDword(L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", 0);
+    return abgr ? (abgr & 0x00FFFFFF) : DEFAULT_ON_COLOR;
+}
+
+void App_GetLook(const Settings *s, IconLook *lk)
+{
+    lk->darkTaskbar  = App_TaskbarIsDark();
+    lk->highContrast = App_HighContrast();
+    if (lk->highContrast) {
+        /* Use the theme's own colours: highlight for on, plain text-colour
+         * outline for off. */
+        lk->onColor   = GetSysColor(COLOR_HIGHLIGHT);
+        lk->textColor = GetSysColor(COLOR_HIGHLIGHTTEXT);
+        lk->offColor  = GetSysColor(COLOR_WINDOWTEXT);
+        lk->onStyle   = STYLE_FLAT;
+        lk->offStyle  = OFF_OUTLINE;
+    } else {
+        lk->onColor   = s->onColor;
+        lk->offColor  = s->offColor;
+        lk->textColor = s->textColor;
+        lk->onStyle   = s->style;
+        lk->offStyle  = s->offStyle;
+    }
+}
+
+/* ---- icons ------------------------------------------------------------- */
+
+static BOOL Visible(int i)
+{
+    return g_settings.lock[i].show && !(g_settings.lock[i].hideOff && !g_state[i]);
 }
 
 static void DestroyIcons(void)
@@ -77,52 +172,108 @@ static void DestroyIcons(void)
     for (int i = 0; i < LOCK_COUNT; i++)
         for (int s = 0; s < 2; s++)
             if (g_icons[i][s]) { DestroyIcon(g_icons[i][s]); g_icons[i][s] = NULL; }
+    if (g_combined) { DestroyIcon(g_combined); g_combined = NULL; }
 }
 
 static void BuildIcons(void)
 {
     DestroyIcons();
     g_iconSize = App_TrayIconSize();
-    g_dark     = App_TaskbarIsDark();
+    g_tbColor  = App_TaskbarColor();
+    g_hc       = App_HighContrast();
+    if (g_settings.combine) return; /* built per update: cells come and go */
+
+    IconLook lk;
+    App_GetLook(&g_settings, &lk);
+    for (int i = 0; i < LOCK_COUNT; i++)
+        if (g_settings.lock[i].show)
+            Icon_CreatePair(&lk, g_settings.lock[i].on, g_settings.lock[i].off,
+                            g_iconSize, &g_icons[i][1], &g_icons[i][0]);
+}
+
+static void BuildCombined(void)
+{
+    if (g_combined) { DestroyIcon(g_combined); g_combined = NULL; }
+    const wchar_t *onL[LOCK_COUNT], *offL[LOCK_COUNT];
+    BOOL st[LOCK_COUNT];
+    int n = 0;
     for (int i = 0; i < LOCK_COUNT; i++) {
-        if (!g_settings.lock[i].show) continue;
-        IconPairSpec spec = {
-            g_settings.lock[i].on, g_settings.lock[i].off,
-            g_settings.onColor, g_settings.offColor, g_settings.textColor,
-            g_settings.style, g_settings.offStyle, g_dark
-        };
-        Icon_CreatePair(&spec, g_iconSize, &g_icons[i][1], &g_icons[i][0]);
+        if (!Visible(i)) continue;
+        g_cellLock[n] = i;
+        onL[n]  = g_settings.lock[i].on;
+        offL[n] = g_settings.lock[i].off;
+        st[n]   = g_state[i];
+        n++;
     }
+    g_cellCount = n;
+    if (!n) return;
+    Icon_CombinedGrid(n, &g_cols, &g_rows);
+    IconLook lk;
+    App_GetLook(&g_settings, &lk);
+    g_combined = Icon_CreateCombined(&lk, n, onL, offL, st, g_iconSize);
 }
 
 /* ---- tray -------------------------------------------------------------- */
 
-static void FillNid(NOTIFYICONDATAW *nid, int i)
+static void InitNid(NOTIFYICONDATAW *nid, UINT id)
 {
     ZeroMemory(nid, sizeof *nid);
-    nid->cbSize           = sizeof *nid;
-    nid->hWnd             = g_hwnd;
-    nid->uID              = (UINT)i;
-    nid->uFlags           = NIF_ICON | NIF_TIP | NIF_MESSAGE | NIF_SHOWTIP;
+    nid->cbSize = sizeof *nid;
+    nid->hWnd   = g_hwnd;
+    nid->uID    = id;
+}
+
+static void FillNid(NOTIFYICONDATAW *nid, UINT id)
+{
+    InitNid(nid, id);
+    nid->uFlags           = NIF_ICON | NIF_TIP | NIF_MESSAGE | NIF_SHOWTIP | NIF_STATE;
     nid->uCallbackMessage = WM_APP_TRAY;
-    nid->hIcon            = g_icons[i][g_state[i] ? 1 : 0];
-    StringCchPrintfW(nid->szTip, ARRAYSIZE(nid->szTip), L"%s: %s",
-                     LOCKS[i].name, g_state[i] ? L"On" : L"Off");
+    nid->dwStateMask      = NIS_HIDDEN;
+
+    if (id == COMBINED_ID) {
+        nid->hIcon   = g_combined ? g_combined : LoadIconW(g_hInst, MAKEINTRESOURCEW(IDI_APP));
+        nid->dwState = g_cellCount ? 0 : NIS_HIDDEN;
+        /* One line per indicator. */
+        for (int i = 0; i < LOCK_COUNT; i++) {
+            if (!g_settings.lock[i].show) continue;
+            wchar_t line[64];
+            StringCchPrintfW(line, ARRAYSIZE(line), App_Str(IDS_TIP_FMT),
+                             Locks_Name(i), App_Str(g_state[i] ? IDS_ON : IDS_OFF));
+            if (nid->szTip[0]) StringCchCatW(nid->szTip, ARRAYSIZE(nid->szTip), L"\n");
+            StringCchCatW(nid->szTip, ARRAYSIZE(nid->szTip), line);
+        }
+    } else {
+        int i = (int)id;
+        nid->hIcon   = g_icons[i][g_state[i] ? 1 : 0];
+        nid->dwState = Visible(i) ? 0 : NIS_HIDDEN;
+        StringCchPrintfW(nid->szTip, ARRAYSIZE(nid->szTip), App_Str(IDS_TIP_FMT),
+                         Locks_Name(i), App_Str(g_state[i] ? IDS_ON : IDS_OFF));
+    }
 }
 
 /* Deletes unconditionally: after a DPI change Explorer may still hold
  * icons we think are gone, and deleting a missing icon is harmless. */
 static void TrayRemoveAll(void)
 {
+    NOTIFYICONDATAW nid;
     for (int i = 0; i < LOCK_COUNT; i++) {
-        NOTIFYICONDATAW nid;
-        ZeroMemory(&nid, sizeof nid);
-        nid.cbSize = sizeof nid;
-        nid.hWnd   = g_hwnd;
-        nid.uID    = (UINT)i;
+        InitNid(&nid, (UINT)i);
         Shell_NotifyIconW(NIM_DELETE, &nid);
         g_added[i] = FALSE;
     }
+    InitNid(&nid, COMBINED_ID);
+    Shell_NotifyIconW(NIM_DELETE, &nid);
+    g_combinedAdded = FALSE;
+}
+
+static BOOL TrayAdd(UINT id)
+{
+    NOTIFYICONDATAW nid;
+    FillNid(&nid, id);
+    if (!Shell_NotifyIconW(NIM_ADD, &nid)) return FALSE;
+    nid.uVersion = NOTIFYICON_VERSION_4;
+    Shell_NotifyIconW(NIM_SETVERSION, &nid);
+    return TRUE;
 }
 
 /* Add every enabled icon that is not yet in the tray, in table order so
@@ -130,16 +281,15 @@ static void TrayRemoveAll(void)
 static void TrayAddMissing(void)
 {
     BOOL failed = FALSE;
-    for (int i = 0; i < LOCK_COUNT; i++) {
-        if (!g_settings.lock[i].show || g_added[i]) continue;
-        NOTIFYICONDATAW nid;
-        FillNid(&nid, i);
-        if (Shell_NotifyIconW(NIM_ADD, &nid)) {
-            nid.uVersion = NOTIFYICON_VERSION_4;
-            Shell_NotifyIconW(NIM_SETVERSION, &nid);
-            g_added[i] = TRUE;
-        } else {
-            failed = TRUE;
+    if (g_settings.combine) {
+        if (!g_combinedAdded) {
+            BuildCombined();
+            if (TrayAdd(COMBINED_ID)) g_combinedAdded = TRUE; else failed = TRUE;
+        }
+    } else {
+        for (int i = 0; i < LOCK_COUNT; i++) {
+            if (!g_settings.lock[i].show || g_added[i]) continue;
+            if (TrayAdd((UINT)i)) g_added[i] = TRUE; else failed = TRUE;
         }
     }
     /* At logon we can start before Explorer's tray exists. */
@@ -149,13 +299,43 @@ static void TrayAddMissing(void)
     }
 }
 
-static void TrayUpdate(int i)
+static void TrayModify(UINT id)
 {
-    if (!g_added[i]) return;
     NOTIFYICONDATAW nid;
-    FillNid(&nid, i);
-    nid.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+    FillNid(&nid, id);
+    nid.uFlags &= ~(UINT)NIF_MESSAGE;
     Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+static void TrayUpdateAll(void)
+{
+    if (g_settings.combine) {
+        if (!g_combinedAdded) return;
+        BuildCombined();
+        TrayModify(COMBINED_ID);
+    } else {
+        for (int i = 0; i < LOCK_COUNT; i++)
+            if (g_added[i]) TrayModify((UINT)i);
+    }
+}
+
+/* Which lock a click on the combined icon was aimed at, or -1. */
+static int CombinedHit(int x, int y)
+{
+    if (g_cellCount == 1) return g_cellLock[0];
+    NOTIFYICONIDENTIFIER nii;
+    ZeroMemory(&nii, sizeof nii);
+    nii.cbSize = sizeof nii;
+    nii.hWnd   = g_hwnd;
+    nii.uID    = COMBINED_ID;
+    RECT r;
+    if (g_cellCount < 1 || FAILED(Shell_NotifyIconGetRect(&nii, &r))) return -1;
+    int w = r.right - r.left, h = r.bottom - r.top;
+    if (w <= 0 || h <= 0) return -1;
+    int col = (x - r.left) * g_cols / w, row = (y - r.top) * g_rows / h;
+    if (col < 0 || col >= g_cols || row < 0 || row >= g_rows) return -1;
+    int cell = row * g_cols + col;
+    return cell < g_cellCount ? g_cellLock[cell] : -1;
 }
 
 /* ---- state ------------------------------------------------------------- */
@@ -164,12 +344,19 @@ static void Refresh(BOOL force)
 {
     BOOL now[LOCK_COUNT];
     Locks_Read(now);
+    BOOL any = force;
+    int  changed = -1;
     for (int i = 0; i < LOCK_COUNT; i++) {
-        if (force || now[i] != g_state[i]) {
+        if (now[i] != g_state[i]) {
             g_state[i] = now[i];
-            TrayUpdate(i);
+            any = TRUE;
+            if (g_settings.lock[i].show) changed = i;
         }
     }
+    if (!any) return;
+    TrayUpdateAll();
+    if (changed >= 0 && g_settings.popup)
+        Osd_Show(changed, g_state[changed]);
 }
 
 static void ScheduleRefresh(void)
@@ -189,10 +376,10 @@ static void CALLBACK ForegroundChanged(HWINEVENTHOOK hook, DWORD event, HWND hwn
 
 static void Rebuild(void)
 {
-    BuildIcons();
     TrayRemoveAll();
-    g_retries = 0;
     Locks_Read(g_state);
+    BuildIcons();
+    g_retries = 0;
     TrayAddMissing();
 }
 
@@ -203,6 +390,13 @@ void App_Apply(const Settings *s, BOOL autostart)
     if (autostart != Autostart_IsEnabled())
         Autostart_Set(autostart);
     Rebuild();
+}
+
+static void App_Exit(void)
+{
+    Dialog_Close();
+    Osd_Close();
+    DestroyWindow(g_hwnd);
 }
 
 /* ---- UI ---------------------------------------------------------------- */
@@ -243,12 +437,10 @@ void App_ShowAbout(HWND owner)
     if (open) return;
     open = TRUE;
 
-    static const wchar_t content[] =
-        L"Keyboard lock indicators for the Windows notification area. "
-        L"Green = on, grey = off.\n\n"
-        L"Tip: to keep the icons visible, open Windows Settings > Personalization > "
-        L"Taskbar > Other system tray icons and switch LockLights on.\n\n"
-        L"<a href=\"" APP_URL L"\">github.com/an1uk/LockLights</a>";
+    wchar_t content[1024];
+    StringCchPrintfW(content, ARRAYSIZE(content),
+                     L"%s\n\n<a href=\"" APP_URL L"\">github.com/an1uk/LockLights</a>",
+                     App_Str(IDS_ABOUT_TEXT));
 
     typedef HRESULT (WINAPI *TaskDialogFn)(const TASKDIALOGCONFIG *, int *, int *, BOOL *);
     TaskDialogFn td = (TaskDialogFn)(void (*)(void))ComctlProc("TaskDialogIndirect");
@@ -261,29 +453,38 @@ void App_ShowAbout(HWND owner)
         tc.dwFlags            = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION |
                                 (owner ? TDF_POSITION_RELATIVE_TO_WINDOW : 0);
         tc.dwCommonButtons    = TDCBF_OK_BUTTON;
-        tc.pszWindowTitle     = L"About LockLights";
+        tc.pszWindowTitle     = App_Str(IDS_ABOUT_TITLE);
         tc.pszMainIcon        = MAKEINTRESOURCEW(IDI_APP);
         tc.pszMainInstruction = L"LockLights " APP_VERSION;
         tc.pszContent         = content;
-        tc.pszFooter          = L"Free and open source under the MIT License.";
+        tc.pszFooter          = App_Str(IDS_ABOUT_FOOTER);
         tc.pfCallback         = AboutCallback;
         td(&tc, NULL, NULL, NULL);
     } else {
         /* No TaskDialog (should not happen on Windows 10+): plain text. */
         MessageBoxW(owner, L"LockLights " APP_VERSION L"\n\n" APP_URL,
-                    L"About LockLights", MB_OK | MB_ICONINFORMATION);
+                    App_Str(IDS_ABOUT_TITLE), MB_OK | MB_ICONINFORMATION);
     }
     open = FALSE;
+}
+
+static void Command(UINT cmd)
+{
+    switch (cmd) {
+    case IDM_SETTINGS: Dialog_Show(); break;
+    case IDM_ABOUT:    App_ShowAbout(NULL); break;
+    case IDM_EXIT:     App_Exit(); break;
+    }
 }
 
 static void ShowMenu(int x, int y)
 {
     HMENU m = CreatePopupMenu();
     if (!m) return;
-    AppendMenuW(m, MF_STRING, IDM_SETTINGS, L"&Settings...");
-    AppendMenuW(m, MF_STRING, IDM_ABOUT,    L"&About LockLights");
+    AppendMenuW(m, MF_STRING, IDM_SETTINGS, App_Str(IDS_MENU_SETTINGS));
+    AppendMenuW(m, MF_STRING, IDM_ABOUT,    App_Str(IDS_MENU_ABOUT));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, IDM_EXIT,     L"E&xit");
+    AppendMenuW(m, MF_STRING, IDM_EXIT,     App_Str(IDS_MENU_EXIT));
     SetMenuDefaultItem(m, IDM_SETTINGS, FALSE);
 
     /* Required so the menu closes when the user clicks elsewhere. */
@@ -292,12 +493,7 @@ static void ShowMenu(int x, int y)
                                       TPM_NONOTIFY, x, y, g_hwnd, NULL);
     PostMessageW(g_hwnd, WM_NULL, 0, 0);
     DestroyMenu(m);
-
-    switch (cmd) {
-    case IDM_SETTINGS: Dialog_Show(); break;
-    case IDM_ABOUT:    App_ShowAbout(NULL); break;
-    case IDM_EXIT:     DestroyWindow(g_hwnd); break;
-    }
+    Command(cmd);
 }
 
 /* ---- window ------------------------------------------------------------ */
@@ -324,20 +520,38 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         } else if (wp == TIMER_RETRY) {
             KillTimer(hwnd, TIMER_RETRY);
             TrayAddMissing();
+        } else if (wp == TIMER_POLL) {
+            Refresh(FALSE);
         }
         return 0;
 
-    case WM_APP_TRAY:
-        /* NOTIFYICON_VERSION_4: event in LOWORD(lp), anchor point in wp. */
+    case WM_APP_TRAY: {
+        /* NOTIFYICON_VERSION_4: event in LOWORD(lp), icon id in HIWORD(lp),
+         * anchor point in wp. */
+        UINT id = HIWORD(lp);
         switch (LOWORD(lp)) {
         case WM_CONTEXTMENU:
             ShowMenu(GET_X_LPARAM(wp), GET_Y_LPARAM(wp));
             break;
-        case WM_LBUTTONDBLCLK:
+        case NIN_SELECT:
         case NIN_KEYSELECT:
-            Dialog_Show();
+            if (g_settings.clickToggle) {
+                int lock = id == COMBINED_ID ? CombinedHit(GET_X_LPARAM(wp), GET_Y_LPARAM(wp))
+                                             : (int)id;
+                if (lock >= 0 && lock < LOCK_COUNT) {
+                    Locks_Toggle(lock);
+                    ScheduleRefresh();
+                }
+            } else {
+                Dialog_Show();
+            }
             break;
         }
+        return 0;
+    }
+
+    case WM_COMMAND:
+        Command(LOWORD(wp));
         return 0;
 
     case WM_APP_SHOWSETTINGS:
@@ -356,13 +570,25 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_DISPLAYCHANGE:
     case WM_SETTINGCHANGE:
     case WM_DPICHANGED:
-        /* Scaling or the light/dark theme ("ImmersiveColorSet") may have
-         * changed: rebuild only if the icon size or taskbar theme did. */
-        if (App_TrayIconSize() != g_iconSize || App_TaskbarIsDark() != g_dark) {
+    case WM_SYSCOLORCHANGE:
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+        /* Scaling, light/dark theme, accent colour or high contrast may
+         * have changed: rebuild only if something the icons use did. */
+        if (App_TrayIconSize() != g_iconSize || App_TaskbarColor() != g_tbColor ||
+            App_HighContrast() != g_hc) {
             BuildIcons();
-            Refresh(TRUE);
+            TrayUpdateAll();
         }
         break;
+
+    case WM_ENDSESSION:
+        /* Restart Manager (e.g. the installer updating us) asks us to go. */
+        if (wp && (lp & ENDSESSION_CLOSEAPP)) App_Exit();
+        return 0;
+
+    case WM_CLOSE:
+        App_Exit();
+        return 0;
 
     case WM_DESTROY:
         TrayRemoveAll();
@@ -381,22 +607,49 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+static BOOL HasArg(const wchar_t *cmdLine, const wchar_t *name)
+{
+    wchar_t buf[256];
+    StringCchCopyW(buf, ARRAYSIZE(buf), cmdLine ? cmdLine : L"");
+    CharLowerW(buf);
+    wchar_t dash[32], slash[32];
+    StringCchPrintfW(dash,  ARRAYSIZE(dash),  L"--%s", name);
+    StringCchPrintfW(slash, ARRAYSIZE(slash), L"/%s",  name);
+    return wcsstr(buf, dash) || wcsstr(buf, slash);
+}
+
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
 {
-    (void)hPrev; (void)cmdLine; (void)show;
+    (void)hPrev; (void)show;
     g_hInst = hInst;
+    BOOL wantExit     = HasArg(cmdLine, L"exit");
+    BOOL wantSettings = HasArg(cmdLine, L"settings");
 
-    /* Single instance: a second launch asks the first to open Settings,
-     * which also rescues users who hid every icon. */
+    /* Single instance: a second launch asks the first to open Settings
+     * (which also rescues users who hid every icon), or to exit. */
     HANDLE mutex = CreateMutexW(NULL, FALSE, MUTEX_NAME);
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND other = FindWindowW(WND_CLASS, NULL);
         if (other) {
             DWORD pid = 0;
             GetWindowThreadProcessId(other, &pid);
-            AllowSetForegroundWindow(pid);
-            PostMessageW(other, WM_APP_SHOWSETTINGS, 0, 0);
+            if (wantExit) {
+                /* Wait so an installer can replace the exe straight after. */
+                HANDLE proc = OpenProcess(SYNCHRONIZE, FALSE, pid);
+                PostMessageW(other, WM_CLOSE, 0, 0);
+                if (proc) {
+                    WaitForSingleObject(proc, 5000);
+                    CloseHandle(proc);
+                }
+            } else {
+                AllowSetForegroundWindow(pid);
+                PostMessageW(other, WM_APP_SHOWSETTINGS, 0, 0);
+            }
         }
+        if (mutex) CloseHandle(mutex);
+        return 0;
+    }
+    if (wantExit) {
         if (mutex) CloseHandle(mutex);
         return 0;
     }
@@ -418,11 +671,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     /* Let the broadcast through even if we are ever run elevated. */
     ChangeWindowMessageFilterEx(g_hwnd, g_msgTaskbarCreated, MSGFLT_ALLOW, NULL);
 
+    /* If an installer closes us to update the exe, start us again after. */
+    RegisterApplicationRestart(L"", RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT);
+
     Settings_Load(&g_settings);
     Autostart_Repair();
 
     RAWINPUTDEVICE rid = { 0x01, 0x06, RIDEV_INPUTSINK, g_hwnd }; /* keyboards */
-    RegisterRawInputDevices(&rid, 1, sizeof rid);
+    if (!RegisterRawInputDevices(&rid, 1, sizeof rid))
+        SetTimer(g_hwnd, TIMER_POLL, POLL_MS, NULL);
 
     g_fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
                                NULL, ForegroundChanged, 0, 0,
@@ -430,6 +687,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     WTSRegisterSessionNotification(g_hwnd, NOTIFY_FOR_THIS_SESSION);
 
     Rebuild();
+    if (wantSettings) PostMessageW(g_hwnd, WM_APP_SHOWSETTINGS, 0, 0);
 
     /* Start-up work is done; hand unused pages back to Windows. */
     SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);

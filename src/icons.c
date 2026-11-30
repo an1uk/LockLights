@@ -5,18 +5,30 @@
 
 /* Icons are drawn at runtime so labels, colours, looks and DPI are free.
  *
- * GDI text rendering ignores the alpha channel, so the label is drawn in
+ * GDI text rendering ignores the alpha channel, so a label is drawn in
  * white on black into a scratch bitmap and its brightness is used as text
  * coverage. Every output pixel is then built by hand from:
- *   - a signed distance to the rounded square (anti-aliased edge, outline
- *     ring, Glow's edge bloom),
+ *   - a signed distance to the cell's rounded rectangle (anti-aliased
+ *     edge, outline ring, Glow's edge bloom),
  *   - the fill colour (flat, lit LED or unlit LED shading),
- *   - the text coverage blended on top. */
+ *   - the text coverage blended on top.
+ * An icon is one cell (a single indicator) or several (combined icon). */
 
 enum { KIND_FLAT, KIND_LIT, KIND_GLOW, KIND_UNLIT, KIND_OUTLINE };
 
 typedef struct { int l, t, r, b; } Box; /* r/b exclusive; empty if r <= l */
 typedef struct { float r, g, b; } Rgb;  /* 0..255 */
+
+/* ---- scratch canvas for measuring and drawing labels ------------------- */
+
+typedef struct {
+    HDC     dc;
+    HBITMAP bmp;
+    HGDIOBJ old;
+    DWORD  *bits;
+    int     w, h;      /* canvas size              */
+    int     ox, oy;    /* label baseline origin    */
+} Scratch;
 
 static HBITMAP MakeDib(HDC dc, int w, int h, DWORD **bits)
 {
@@ -31,18 +43,43 @@ static HBITMAP MakeDib(HDC dc, int w, int h, DWORD **bits)
     return CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)bits, NULL, 0);
 }
 
-/* Clear the scratch bitmap, draw text with its baseline at (x, y) and
- * return the bounding box of the pixels it actually touched. */
-static Box DrawInk(HDC dc, DWORD *bits, int w, int h,
-                   const wchar_t *text, int x, int y)
+static BOOL Scratch_Open(Scratch *s, int size)
 {
-    Box b = { w, h, 0, 0 };
-    memset(bits, 0, (size_t)w * h * 4);
-    TextOutW(dc, x, y, text, (int)wcslen(text));
+    memset(s, 0, sizeof *s);
+    s->w = s->h = size * 3;
+    s->ox = size / 2;
+    s->oy = size * 2;
+    s->dc = CreateCompatibleDC(NULL);
+    if (!s->dc) return FALSE;
+    s->bmp = MakeDib(s->dc, s->w, s->h, &s->bits);
+    if (!s->bmp) { DeleteDC(s->dc); s->dc = NULL; return FALSE; }
+    s->old = SelectObject(s->dc, s->bmp);
+    SetBkMode(s->dc, TRANSPARENT);
+    SetTextColor(s->dc, RGB(255, 255, 255));
+    SetTextAlign(s->dc, TA_BASELINE | TA_LEFT);
+    return TRUE;
+}
+
+static void Scratch_Close(Scratch *s)
+{
+    if (!s->dc) return;
+    SelectObject(s->dc, s->old);
+    DeleteObject(s->bmp);
+    DeleteDC(s->dc);
+    s->dc = NULL;
+}
+
+/* Clear the canvas, draw text at the baseline origin and return the box
+ * of the pixels it actually touched. */
+static Box DrawInk(Scratch *s, const wchar_t *text)
+{
+    Box b = { s->w, s->h, 0, 0 };
+    memset(s->bits, 0, (size_t)s->w * s->h * 4);
+    TextOutW(s->dc, s->ox, s->oy, text, (int)wcslen(text));
     GdiFlush();
-    for (int py = 0; py < h; py++) {
-        const DWORD *row = bits + (size_t)py * w;
-        for (int px = 0; px < w; px++) {
+    for (int py = 0; py < s->h; py++) {
+        const DWORD *row = s->bits + (size_t)py * s->w;
+        for (int px = 0; px < s->w; px++) {
             if (row[px] & 0xFF) {
                 if (px < b.l) b.l = px;
                 if (px >= b.r) b.r = px + 1;
@@ -54,14 +91,57 @@ static Box DrawInk(HDC dc, DWORD *bits, int w, int h,
     return b;
 }
 
+/* Draw `label` at font height h; optionally also measure a capital "H"
+ * (drawn first, so the label is what stays on the canvas). */
+static Box DrawLabel(Scratch *s, const wchar_t *label, int h, Box *refH)
+{
+    HFONT f = CreateFontW(-h, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                          DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                          ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+    HGDIOBJ of = SelectObject(s->dc, f);
+    if (refH) *refH = DrawInk(s, L"H");
+    Box ink = DrawInk(s, label);
+    SelectObject(s->dc, of);
+    DeleteObject(f);
+    return ink;
+}
+
+/* Largest font height whose ink fits innerW x innerH, or 0 for no label.
+ * Height is judged on the label together with a capital "H", so a
+ * lowercase "a" gets the same font size as "A" and still reads as
+ * lowercase instead of being blown up to fill the icon. */
+static int FitFont(Scratch *s, const wchar_t *label, int innerW, int innerH)
+{
+    if (!label || !label[0]) return 0;
+    int h;
+    for (h = innerH * 3 / 2 + 2; h > 5; h--) {
+        Box ref, ink = DrawLabel(s, label, h, &ref);
+        int top = min(ref.t, ink.t), bot = max(ref.b, ink.b);
+        if (ink.r - ink.l <= innerW && bot - top <= innerH)
+            break;
+    }
+    return h;
+}
+
+/* Label area of a cell: everything but a small padding. */
+static void InnerArea(int cw, int ch, int *iw, int *ih)
+{
+    int m = min(cw, ch), pad = m >= 24 ? m / 10 : 1;
+    *iw = cw - 2 * pad;
+    *ih = ch - 2 * pad;
+}
+
+/* ---- colour helpers ---------------------------------------------------- */
+
 static float Clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
-/* Signed distance from (px, py) to a rounded square centred on (c, c)
- * with half-size `half` and corner radius `r`: negative inside. */
-static float RoundedSquareDist(float px, float py, float c, float half, float r)
+/* Signed distance from (px, py) to a rounded rectangle centred on
+ * (cx, cy) with half-sizes hw, hh and corner radius r: negative inside. */
+static float RoundedRectDist(float px, float py, float cx, float cy,
+                             float hw, float hh, float r)
 {
-    float qx = fabsf(px - c) - (half - r);
-    float qy = fabsf(py - c) - (half - r);
+    float qx = fabsf(px - cx) - (hw - r);
+    float qy = fabsf(py - cy) - (hh - r);
     float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
     float inside = qx > qy ? qx : qy;
     return sqrtf(ox * ox + oy * oy) + (inside < 0 ? inside : 0) - r;
@@ -97,93 +177,55 @@ static float Over(Rgb *c, float a, Rgb under, float ua)
     return outA;
 }
 
-/* fontH: in, 0 to fit the label or a height to use as is; out, the
- * height used. */
-static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
-                    int size, int kind, BOOL dark, int *fontH)
+/* ---- painting one cell ------------------------------------------------- */
+
+typedef struct {
+    const wchar_t *label;
+    COLORREF       bg, fg;
+    int            kind;
+} CellLook;
+
+/* Paint a cw x ch cell at (x0, y0) of a 32-bpp top-down buffer. */
+static void PaintCell(DWORD *dst, int stride, int x0, int y0, int cw, int ch,
+                      Scratch *s, int fontH, const CellLook *lk,
+                      BOOL dark, BOOL hc)
 {
-    if (size < 8) size = 8;
+    const int   kind   = lk->kind;
+    const int   m      = min(cw, ch);
+    const float hw     = cw / 2.0f, hh = ch / 2.0f;
+    const float radius = m / 4.0f;
+    const float ringW  = m >= 32 ? 2.0f : (m >= 24 ? 1.5f : 1.0f);
+    const float bloomW = m >= 24 ? m / 7.0f : (m >= 12 ? 2.0f : 1.0f);
 
-    /* The letter is the anchor: every look uses the same full-size square
-     * and the same room for the label, so the letter never changes size
-     * between styles or when a lock toggles. Effects are drawn around the
-     * letter inside the icon rather than taking space from it. */
-    const int   box    = size;                     /* square's side      */
-    const float half   = box / 2.0f;
-    const float centre = size / 2.0f;
-    const float radius = box / 4.0f;
-    const float ringW  = size >= 32 ? 2.0f : (size >= 24 ? 1.5f : 1.0f);
-    const float bloomW = size >= 24 ? size / 7.0f : 2.0f; /* Glow's edge band */
-
-    const int pad   = box >= 24 ? box / 10 : 1;
-    const int inner = box - 2 * pad;               /* room for the label */
-    const int sw    = size * 3, sh = size * 3;     /* scratch canvas     */
-    const int ox    = size / 2, oy = size * 2;     /* baseline origin    */
-
-    HDC dc = CreateCompatibleDC(NULL);
-    if (!dc) return NULL;
-
-    DWORD *scratch = NULL;
-    HBITMAP sbmp = MakeDib(dc, sw, sh, &scratch);
-    if (!sbmp) { DeleteDC(dc); return NULL; }
-    HGDIOBJ oldBmp = SelectObject(dc, sbmp);
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(255, 255, 255));
-    SetTextAlign(dc, TA_BASELINE | TA_LEFT);
-
-    /* Find the largest font whose ink fits inside the padded square, or
-     * use the caller's height (*fontH > 0) so a pair of icons can share
-     * one label size. Height is judged on the label together with a
-     * capital "H", so a lowercase "a" gets the same font size as "A" and
-     * still reads as lowercase instead of being blown up to fill the icon. */
+    /* Label: draw at the shared font height and centre it. Horizontally
+     * it is optically centred: shifted towards the ink's weighted centre,
+     * where the eye puts the middle (otherwise a "1", with its flag to
+     * the left and heavy stem to the right, looks a pixel right). The
+     * shift is rounded once to whole pixels so strokes stay crisp. */
+    BOOL haveText = lk->label && lk->label[0] && fontH > 0;
     Box ink = { 0, 0, 0, 0 };
-    BOOL haveText = label && label[0];
-    const int fixedH = *fontH;
-    if (haveText) {
-        for (int h = fixedH > 0 ? fixedH : box * 3 / 2; h >= 5; h--) {
-            *fontH = h;
-            HFONT f = CreateFontW(-h, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-                                  DEFAULT_CHARSET, OUT_TT_PRECIS,
-                                  CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                                  DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-            HGDIOBJ of = SelectObject(dc, f);
-            Box ref = DrawInk(dc, scratch, sw, sh, L"H", ox, oy);
-            ink = DrawInk(dc, scratch, sw, sh, label, ox, oy); /* stays in scratch */
-            SelectObject(dc, of);
-            DeleteObject(f);
-
-            int top = min(ref.t, ink.t), bot = max(ref.b, ink.b);
-            if (fixedH > 0 || (ink.r - ink.l <= inner && bot - top <= inner))
-                break;
-        }
-        if (ink.r <= ink.l) haveText = FALSE; /* nothing visible, e.g. spaces */
-    }
-
-    /* Offset that centres the label's ink in the icon. Horizontally it is
-     * optically centred: shifted towards the ink's weighted centre, where
-     * the eye puts the middle. Without this a "1" (flag sticking out left,
-     * heavy stem on the right) looks a pixel right of centre and a "K"
-     * looks left. Symmetric glyphs are unaffected. The shift is rounded
-     * to whole pixels so strokes stay crisp. */
     int dx = 0, dy = 0;
     if (haveText) {
-        dy = (size - (ink.b - ink.t)) / 2 - ink.t;
-
+        ink = DrawLabel(s, lk->label, fontH, NULL);
+        if (ink.r <= ink.l) haveText = FALSE; /* nothing visible, e.g. spaces */
+    }
+    if (haveText) {
+        dy = (ch - (ink.b - ink.t)) / 2 - ink.t;
         double mass = 0, moment = 0;
         for (int y = ink.t; y < ink.b; y++)
             for (int x = ink.l; x < ink.r; x++) {
-                unsigned t = scratch[(size_t)y * sw + x] & 0xFF;
+                unsigned t = s->bits[(size_t)y * s->w + x] & 0xFF;
                 mass   += t;
                 moment += t * (x + 0.5);
             }
         double boxCentre = (ink.l + ink.r) / 2.0;
         double centre    = mass > 0 ? boxCentre + 0.75 * (moment / mass - boxCentre)
                                     : boxCentre;
-        /* One rounding step; exact ties go left, as plain centring did. */
-        dx = (int)floor(size / 2.0 - centre + 0.5 - 1e-3);
+        /* Exact ties go left, as plain centring did. */
+        dx = (int)floor(cw / 2.0 - centre + 0.5 - 1e-3);
     }
 
-    const Rgb bg = ToRgb(bgColor), fg = ToRgb(fgColor);
+    const Rgb bg = ToRgb(lk->bg), fg = ToRgb(lk->fg);
 
     /* Palette per look. */
     Rgb fill = bg, text = fg, core = bg, rim = bg, halo = bg;
@@ -203,117 +245,192 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
         text = dark ? MixRgb(fill, WHITE, 0.38f) : MixRgb(fill, BLACK, 0.38f);
         break;
     case KIND_OUTLINE:
-        /* Ring and label in a grey that contrasts with the taskbar. */
-        fill = dark ? MixRgb(bg, WHITE, 0.40f) : MixRgb(bg, BLACK, 0.10f);
+        /* Ring and label in a grey that contrasts with the taskbar, or the
+         * exact system colour in high-contrast mode. */
+        fill = hc ? bg : dark ? MixRgb(bg, WHITE, 0.40f) : MixRgb(bg, BLACK, 0.10f);
         text = fill;
         break;
     }
 
-    DWORD *px = NULL;
-    HBITMAP color = MakeDib(dc, size, size, &px);
-    HICON icon = NULL;
-    if (color) {
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
-                const float fx = x + 0.5f, fy = y + 0.5f;
-                const float d  = RoundedSquareDist(fx, fy, centre, half, radius);
-                const float v  = (fy - (centre - half)) / (float)box; /* 0 top .. 1 bottom */
+    for (int y = 0; y < ch; y++) {
+        for (int x = 0; x < cw; x++) {
+            const float fx = x + 0.5f, fy = y + 0.5f;
+            const float d  = RoundedRectDist(fx, fy, hw, hh, hw, hh, radius);
+            const float v  = fy / ch; /* 0 top .. 1 bottom */
 
-                float a = Clamp01(0.5f - d);  /* square, 1 px anti-aliased edge */
-                Rgb   c = fill;
+            float a = Clamp01(0.5f - d);  /* rectangle, 1 px anti-aliased edge */
+            Rgb   c = fill;
 
-                if (kind == KIND_LIT || kind == KIND_GLOW) {
-                    float nx = (fx - centre) / half, ny = (fy - centre) / half;
-                    float t  = Clamp01(sqrtf(nx * nx + ny * ny) / 1.25f);
-                    c = MixRgb(core, rim, t * t);
-                    if (v < 0.35f) c = MixRgb(c, WHITE, 0.15f * (1 - v / 0.35f));
-                    if (kind == KIND_GLOW && d < 0 && d > -bloomW) {
-                        /* Bloom: light gathers along the inside of the edge. */
-                        float b = 1 + d / bloomW;
-                        c = MixRgb(c, halo, 0.70f * b * b);
-                    }
-                } else if (kind == KIND_UNLIT) {
-                    /* Recessed: darker towards the top edge. */
-                    c = MixRgb(c, BLACK, (dark ? 0.30f : 0.12f) * Clamp01(1 - v * 1.6f));
-                    /* Small glassy reflection, upper left. */
-                    float rx = fx - (centre - half * 0.42f), ry = fy - (centre - half * 0.45f);
-                    float rr = half * 0.32f;
-                    float s  = 1 - sqrtf(rx * rx + ry * ry) / rr;
-                    if (s > 0) c = MixRgb(c, WHITE, (dark ? 0.22f : 0.45f) * s * s);
-                } else if (kind == KIND_OUTLINE) {
-                    /* Ring only: the shape minus the shape inset by ringW. */
-                    a = a - Clamp01(0.5f - (d + ringW));
+            if (kind == KIND_LIT || kind == KIND_GLOW) {
+                float nx = (fx - hw) / hw, ny = (fy - hh) / hh;
+                float t  = Clamp01(sqrtf(nx * nx + ny * ny) / 1.25f);
+                c = MixRgb(core, rim, t * t);
+                if (v < 0.35f) c = MixRgb(c, WHITE, 0.15f * (1 - v / 0.35f));
+                if (kind == KIND_GLOW && d < 0 && d > -bloomW) {
+                    /* Bloom: light gathers along the inside of the edge. */
+                    float b = 1 + d / bloomW;
+                    c = MixRgb(c, halo, 0.70f * b * b);
                 }
-
-                /* Label. */
-                if (haveText) {
-                    int sx = x - dx, sy = y - dy;
-                    if (sx >= 0 && sx < sw && sy >= 0 && sy < sh) {
-                        float t = (scratch[(size_t)sy * sw + sx] & 0xFF) / 255.0f;
-                        if (kind == KIND_OUTLINE) {
-                            a = Over(&c, t, c, a); /* label is opaque ink on clear */
-                        } else {
-                            c = MixRgb(c, text, t);
-                        }
-                    }
-                }
-
-                /* Glow spills softly into the rounded corners, the only
-                 * space outside a full-size square. */
-                if (kind == KIND_GLOW && d > 0) {
-                    float g  = 1 - d / bloomW;
-                    float ga = g > 0 ? (dark ? 0.85f : 0.55f) * g * g : 0;
-                    a = Over(&c, a, halo, ga);
-                }
-
-                unsigned A = (unsigned)(Clamp01(a) * 255 + 0.5f);
-                /* Icons take straight (non-premultiplied) alpha. */
-                px[(size_t)y * size + x] = (A << 24) |
-                    ((DWORD)(c.r + 0.5f) << 16) | ((DWORD)(c.g + 0.5f) << 8) | (DWORD)(c.b + 0.5f);
+            } else if (kind == KIND_UNLIT) {
+                /* Recessed: darker towards the top edge. */
+                c = MixRgb(c, BLACK, (dark ? 0.30f : 0.12f) * Clamp01(1 - v * 1.6f));
+                /* Small glassy reflection, upper left. */
+                float rx = fx - hw * 0.58f, ry = fy - hh * 0.55f;
+                float rr = min(hw, hh) * 0.32f;
+                float g  = 1 - sqrtf(rx * rx + ry * ry) / rr;
+                if (g > 0) c = MixRgb(c, WHITE, (dark ? 0.22f : 0.45f) * g * g);
+            } else if (kind == KIND_OUTLINE) {
+                /* Ring only: the shape minus the shape inset by ringW. */
+                a = a - Clamp01(0.5f - (d + ringW));
             }
-        }
 
-        /* Monochrome AND mask: all zero (the alpha channel does the work). */
-        int stride = ((size + 15) / 16) * 2;
-        void *zeros = calloc((size_t)stride, (size_t)size);
-        HBITMAP mask = zeros ? CreateBitmap(size, size, 1, 1, zeros) : NULL;
-        free(zeros);
+            /* Label. */
+            if (haveText) {
+                int sx = x - dx, sy = y - dy;
+                if (sx >= 0 && sx < s->w && sy >= 0 && sy < s->h) {
+                    float t = (s->bits[(size_t)sy * s->w + sx] & 0xFF) / 255.0f;
+                    if (kind == KIND_OUTLINE)
+                        a = Over(&c, t, c, a); /* label is opaque ink on clear */
+                    else
+                        c = MixRgb(c, text, t);
+                }
+            }
 
-        if (mask) {
-            ICONINFO ii = { TRUE, 0, 0, mask, color };
-            icon = CreateIconIndirect(&ii);
-            DeleteObject(mask);
+            /* Glow spills softly into the rounded corners, the only space
+             * outside a full-size rectangle. */
+            if (kind == KIND_GLOW && d > 0) {
+                float g  = 1 - d / bloomW;
+                float ga = g > 0 ? (dark ? 0.85f : 0.55f) * g * g : 0;
+                a = Over(&c, a, halo, ga);
+            }
+
+            unsigned A = (unsigned)(Clamp01(a) * 255 + 0.5f);
+            /* Icons take straight (non-premultiplied) alpha. */
+            dst[(size_t)(y0 + y) * stride + x0 + x] = (A << 24) |
+                ((DWORD)(c.r + 0.5f) << 16) | ((DWORD)(c.g + 0.5f) << 8) | (DWORD)(c.b + 0.5f);
         }
-        DeleteObject(color);
     }
+}
 
-    SelectObject(dc, oldBmp);
-    DeleteObject(sbmp);
-    DeleteDC(dc);
+/* Turn a 32-bpp DIB section into an icon (consumes the bitmap). */
+static HICON IconFromDib(HBITMAP color, int size)
+{
+    HICON icon = NULL;
+    /* Monochrome AND mask: all zero (the alpha channel does the work). */
+    int stride = ((size + 15) / 16) * 2;
+    void *zeros = calloc((size_t)stride, (size_t)size);
+    HBITMAP mask = zeros ? CreateBitmap(size, size, 1, 1, zeros) : NULL;
+    free(zeros);
+    if (mask) {
+        ICONINFO ii = { TRUE, 0, 0, mask, color };
+        icon = CreateIconIndirect(&ii);
+        DeleteObject(mask);
+    }
+    DeleteObject(color);
     return icon;
 }
 
-void Icon_CreatePair(const IconPairSpec *p, int size, HICON *on, HICON *off)
+static int OnKind(const IconLook *lk)
 {
-    int onKind  = p->onStyle == STYLE_LIT ? KIND_LIT
-                : p->onStyle == STYLE_GLOW ? KIND_GLOW : KIND_FLAT;
-    int offKind = p->offStyle == OFF_UNLIT ? KIND_UNLIT
-                : p->offStyle == OFF_OUTLINE ? KIND_OUTLINE : KIND_FLAT;
+    if (lk->highContrast) return KIND_FLAT;
+    return lk->onStyle == STYLE_LIT ? KIND_LIT
+         : lk->onStyle == STYLE_GLOW ? KIND_GLOW : KIND_FLAT;
+}
 
-    int onH = 0, offH = 0;
-    *on  = Render(p->onLabel,  p->onColor,  p->textColor, size, onKind,  p->darkTaskbar, &onH);
-    *off = Render(p->offLabel, p->offColor, p->textColor, size, offKind, p->darkTaskbar, &offH);
+static int OffKind(const IconLook *lk)
+{
+    if (lk->highContrast) return KIND_OUTLINE;
+    return lk->offStyle == OFF_UNLIT ? KIND_UNLIT
+         : lk->offStyle == OFF_OUTLINE ? KIND_OUTLINE : KIND_FLAT;
+}
 
-    /* Same label size: if the labels' widths gave different fits, redraw
-     * the bigger one at the smaller height so the letter does not change
-     * size when the lock toggles. */
-    if (onH > 0 && offH > 0 && onH != offH) {
-        if (onH > offH) {
-            if (*on) DestroyIcon(*on);
-            *on = Render(p->onLabel, p->onColor, p->textColor, size, onKind, p->darkTaskbar, &offH);
-        } else {
-            if (*off) DestroyIcon(*off);
-            *off = Render(p->offLabel, p->offColor, p->textColor, size, offKind, p->darkTaskbar, &onH);
-        }
+/* Smallest positive of a and b (0 if neither). */
+static int MinFont(int a, int b)
+{
+    if (a > 0 && b > 0) return min(a, b);
+    return a > 0 ? a : b;
+}
+
+/* ---- public API -------------------------------------------------------- */
+
+void Icon_CreatePair(const IconLook *lk, const wchar_t *onLabel,
+                     const wchar_t *offLabel, int size, HICON *on, HICON *off)
+{
+    *on = *off = NULL;
+    if (size < 8) size = 8;
+    Scratch s;
+    if (!Scratch_Open(&s, size)) return;
+
+    int iw, ih;
+    InnerArea(size, size, &iw, &ih);
+    int fontH = MinFont(FitFont(&s, onLabel, iw, ih), FitFont(&s, offLabel, iw, ih));
+
+    CellLook cells[2] = {
+        { onLabel,  lk->onColor,  lk->textColor, OnKind(lk)  },
+        { offLabel, lk->offColor, lk->textColor, OffKind(lk) },
+    };
+    HICON *out[2] = { on, off };
+    for (int k = 0; k < 2; k++) {
+        DWORD *px = NULL;
+        HBITMAP bmp = MakeDib(s.dc, size, size, &px);
+        if (!bmp) continue;
+        PaintCell(px, size, 0, 0, size, size, &s, fontH, &cells[k],
+                  lk->darkTaskbar, lk->highContrast);
+        *out[k] = IconFromDib(bmp, size);
     }
+    Scratch_Close(&s);
+}
+
+void Icon_CombinedGrid(int n, int *cols, int *rows)
+{
+    if (n <= 2) { *cols = n > 0 ? n : 1; *rows = 1; return; }
+    *cols = 2;
+    while (*cols * *cols < n) (*cols)++;
+    *rows = (n + *cols - 1) / *cols;
+}
+
+HICON Icon_CreateCombined(const IconLook *lk, int n,
+                          const wchar_t *const *onLabels,
+                          const wchar_t *const *offLabels,
+                          const BOOL *states, int size)
+{
+    if (n <= 0) return NULL;
+    if (size < 8) size = 8;
+    Scratch s;
+    if (!Scratch_Open(&s, size)) return NULL;
+
+    int cols, rows;
+    Icon_CombinedGrid(n, &cols, &rows);
+    const int gap = size >= 24 ? 2 : 1;
+    const int cw  = (size - (cols - 1) * gap) / cols;
+    const int ch  = (size - (rows - 1) * gap) / rows;
+    const int ox  = (size - (cols * cw + (cols - 1) * gap)) / 2;
+    const int oy  = (size - (rows * ch + (rows - 1) * gap)) / 2;
+
+    /* One font for every cell and state, so nothing jumps on toggle. */
+    int iw, ih, fontH = 0;
+    InnerArea(cw, ch, &iw, &ih);
+    for (int k = 0; k < n; k++) {
+        fontH = MinFont(fontH, FitFont(&s, onLabels[k], iw, ih));
+        fontH = MinFont(fontH, FitFont(&s, offLabels[k], iw, ih));
+    }
+
+    DWORD *px = NULL;
+    HBITMAP bmp = MakeDib(s.dc, size, size, &px);
+    HICON icon = NULL;
+    if (bmp) {
+        memset(px, 0, (size_t)size * size * 4); /* transparent gaps */
+        for (int k = 0; k < n; k++) {
+            CellLook c = states[k]
+                ? (CellLook){ onLabels[k],  lk->onColor,  lk->textColor, OnKind(lk)  }
+                : (CellLook){ offLabels[k], lk->offColor, lk->textColor, OffKind(lk) };
+            int x0 = ox + (k % cols) * (cw + gap);
+            int y0 = oy + (k / cols) * (ch + gap);
+            PaintCell(px, size, x0, y0, cw, ch, &s, fontH, &c,
+                      lk->darkTaskbar, lk->highContrast);
+        }
+        icon = IconFromDib(bmp, size);
+    }
+    Scratch_Close(&s);
+    return icon;
 }

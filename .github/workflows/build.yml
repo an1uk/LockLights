@@ -1,36 +1,191 @@
 name: build
 
+# Every release file is built here from the tagged source, never on a
+# developer's PC. Tags (v*) also publish a GitHub Release with SHA-256
+# checksums and signed build provenance (verifiable with
+# `gh attestation verify <file> -R an1uk/LockLights`).
+
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LLVM_MINGW_VERSION: '20261117'
+  LLVM_MINGW_SHA256: 4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412
 
 jobs:
   build:
     runs-on: windows-latest
-    permissions:
-      contents: write   # needed to publish releases on tags
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-
-      # The runner image ships MinGW-w64 GCC, which build.ps1 picks up.
-      - name: Build
-        shell: pwsh
-        run: ./build.ps1
-
-      - name: Package
-        shell: pwsh
-        run: Compress-Archive -Path build/LockLights.exe, README.md, LICENSE -DestinationPath LockLights.zip
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: LockLights
-          path: LockLights.zip
+          persist-credentials: false
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path src/resource.h -Pattern '#define APP_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "Version $v"
+
+      - name: Install LLVM-MinGW (pinned version, checksum verified)
+        shell: pwsh
+        run: |
+          $name = "llvm-mingw-$env:LLVM_MINGW_VERSION-ucrt-x86_64"
+          $zip  = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_VERSION/$name.zip" -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:LLVM_MINGW_SHA256) { throw "LLVM-MinGW checksum mismatch: $hash" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP "$name\bin" >> $env:GITHUB_PATH
+
+      - name: Build x64 (warnings are errors)
+        shell: pwsh
+        run: ./build.ps1 -Arch x64 -Werror
+
+      - name: Build ARM64 (warnings are errors)
+        shell: pwsh
+        run: ./build.ps1 -Arch arm64 -Werror
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $exe = 'build/x64/LockLights.exe'
+          Start-Process $exe
+          Start-Sleep 3
+          $p = Get-Process LockLights -ErrorAction Stop
+          $ws = [math]::Round($p.WorkingSet64 / 1MB, 1)
+          "Running; working set $ws MB"
+          if ($ws -gt 20) { throw "Unexpected memory use: $ws MB" }
+          Start-Process $exe -ArgumentList '--exit' -Wait
+          Start-Sleep 1
+          if (Get-Process LockLights -ErrorAction SilentlyContinue) { throw '--exit did not close the app' }
+          'Closed cleanly with --exit'
+
+      - name: Render icon preview (renderer smoke test)
+        shell: pwsh
+        run: ./tools/render-preview.ps1 -Out build/preview/looks.png
+
+      - name: Build installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y | Out-Null
+          }
+          & $iscc /Qp "/DAppVersion=$env:VERSION" installer/LockLights.iss
+          if ($LASTEXITCODE) { throw 'Inno Setup failed' }
+
+      - name: Package and checksum
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          foreach ($a in 'x64', 'arm64') {
+            $stage = "build/pkg-$a"
+            New-Item -ItemType Directory -Force $stage | Out-Null
+            Copy-Item "build/$a/LockLights.exe", README.md, LICENSE $stage
+            Compress-Archive "$stage/*" "dist/LockLights-$env:VERSION-portable-$a.zip" -Force
+          }
+          Push-Location dist
+          Get-ChildItem -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+          Pop-Location
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: icon-preview
+          path: build/preview/looks.png
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the release
+      id-token: write      # sign the build provenance
+      attestations: write  # store the provenance
+    env:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Check the tag matches the version in the source
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "Tag $TAG does not match APP_VERSION $VERSION in src/resource.h"
+            exit 1
+          fi
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'dist/*'
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "## Download"
+            echo
+            echo "- **LockLights-$VERSION-setup.exe**: installer for x64 and ARM64 PCs (no administrator rights needed)"
+            echo "- **LockLights-$VERSION-portable-x64.zip** / **-arm64.zip**: just the exe, run it from anywhere"
+            echo
+            echo "## Verify your download"
+            echo
+            echo "Every file was built by GitHub Actions from this tag's source code."
+            echo
+            echo "Check the build provenance (needs the GitHub CLI):"
+            echo
+            echo '```'
+            echo "gh attestation verify LockLights-$VERSION-setup.exe -R $REPO"
+            echo '```'
+            echo
+            echo "Or compare SHA-256 checksums (PowerShell: \`Get-FileHash <file>\`):"
+            echo
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" dist/* --repo "$REPO" --title "LockLights $VERSION" \
+            --notes-file notes.md --verify-tag
+
+      - name: VirusTotal scan (only if a VT_API_KEY secret is set)
+        if: env.VT_API_KEY != ''
+        uses: crazy-max/ghaction-virustotal@936d8c5c00afe97d3d9a1af26d017cfdf26800a2 # v5.0.0
         with:
-          files: LockLights.zip
-          generate_release_notes: true
+          vt_api_key: ${{ secrets.VT_API_KEY }}
+          github_token: ${{ github.token }}
+          update_release_body: true
+          files: |
+            dist/*.exe
+            dist/*.zip
