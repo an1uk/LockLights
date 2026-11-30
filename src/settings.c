@@ -10,7 +10,7 @@
 const wchar_t *const STYLE_NAMES[STYLE_COUNT] = { L"Flat", L"Lit", L"Glow" };
 const wchar_t *const OFF_NAMES[OFF_COUNT]     = { L"Flat", L"Unlit", L"Outline" };
 const wchar_t *const KEEP_NAMES[KEEP_COUNT]   = { L"Any", L"On", L"Off" };
-const wchar_t *const POS_NAMES[POS_COUNT]     = { L"Top", L"Third", L"Centre", L"Bottom" };
+const wchar_t *const POS_NAMES[POS_COUNT]     = { L"Top", L"Third", L"Centre", L"TwoThirds", L"Bottom" };
 
 /* Index of `name` in `names`, or `def` if it is not there. */
 static int LookupName(const wchar_t *name, const wchar_t *const *names, int count, int def)

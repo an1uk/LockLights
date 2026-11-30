@@ -76,4 +76,5 @@ BEGIN
     338 "En haut"
     339 "Au tiers supérieur"
     340 "Au centre"
+    341 "Aux deux tiers"
 END

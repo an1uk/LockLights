@@ -152,3 +152,4 @@
 #define IDS_POS_TOP         338
 #define IDS_POS_THIRD       339   /* "A third down" */
 #define IDS_POS_CENTRE      340
+#define IDS_POS_TWOTHIRDS   341   /* "Two thirds down" */

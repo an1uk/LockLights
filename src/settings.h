@@ -6,7 +6,7 @@
 #define LABEL_MAX 5 /* up to 4 characters + terminator */
 
 /* Where the pop-up appears, in the order Settings lists them. */
-enum { POS_TOP, POS_THIRD, POS_CENTRE, POS_BOTTOM, POS_COUNT };
+enum { POS_TOP, POS_THIRD, POS_CENTRE, POS_TWOTHIRDS, POS_BOTTOM, POS_COUNT };
 
 /* Hold a lock in one state (LockCfg.keep). */
 enum { KEEP_ANY, KEEP_ON, KEEP_OFF, KEEP_COUNT };

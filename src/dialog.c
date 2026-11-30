@@ -281,7 +281,8 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     HWND pos = GetDlgItem(d, IDC_POPUPPOS);
     SendMessageW(pos, CB_RESETCONTENT, 0, 0);
     /* Listed top to bottom, matching POS_*. */
-    static const UINT posStr[POS_COUNT] = { IDS_POS_TOP, IDS_POS_THIRD, IDS_POS_CENTRE, IDS_POS_BOTTOM };
+    static const UINT posStr[POS_COUNT] = { IDS_POS_TOP, IDS_POS_THIRD, IDS_POS_CENTRE,
+                                              IDS_POS_TWOTHIRDS, IDS_POS_BOTTOM };
     for (int k = 0; k < POS_COUNT; k++)
         SendMessageW(pos, CB_ADDSTRING, 0, (LPARAM)App_Str(posStr[k]));
     SendMessageW(pos, CB_SETCURSEL, (WPARAM)s->popupPos, 0);

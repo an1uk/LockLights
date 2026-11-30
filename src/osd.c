@@ -44,7 +44,7 @@ static void Text(wchar_t *buf, size_t cch)
 }
 
 /* Size and place the pop-up on the monitor the mouse is on, at the chosen
- * height: top, a third down, centre or bottom. */
+ * height: top, a third down, centre, two thirds down or bottom. */
 static void Layout(void)
 {
     POINT pt;
@@ -75,12 +75,13 @@ static void Layout(void)
     int x = (wa.left + wa.right - w) / 2;
     /* The work area excludes taskbars. The top sits a little below the edge,
      * clear of title bars' buttons; the bottom leaves room above the taskbar;
-     * "a third" and "centre" centre the pop-up on that line. */
+     * the others centre the pop-up on their line. */
     int wh = wa.bottom - wa.top, y;
     switch (g_settings.popupPos) {
     case POS_TOP:    y = wa.top + Px(48);               break;
     case POS_THIRD:  y = wa.top + wh / 3 - h / 2;       break;
     case POS_CENTRE: y = wa.top + (wh - h) / 2;         break;
+    case POS_TWOTHIRDS: y = wa.top + wh * 2 / 3 - h / 2; break;
     default:         y = wa.bottom - h - Px(72);        break;
     }
     SetWindowPos(g_osd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
