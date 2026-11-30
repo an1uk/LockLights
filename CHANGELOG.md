@@ -5,6 +5,19 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## 1.5.0
+
+- **Keep a lock on or off**: a new Keep column in Settings holds Caps, Num
+  or Scroll Lock in one state and switches it straight back if anything
+  changes it.
+- **Per-lock colours**: a new Colour column gives each lock its own "on"
+  colour, or keeps the shared Appearance colour.
+- **Arabic and Hebrew**, with mirrored right-to-left windows, menus and
+  pop-up. The installer is now in 21 languages.
+- **Lighter still**: update and colour-picker DLLs load only when needed,
+  memory is handed back after one-off work, and LockLights runs in
+  Windows' efficiency mode with low memory priority.
+
 ## 1.4.4
 
 - The parsers for update-check data (release tag, version numbers,

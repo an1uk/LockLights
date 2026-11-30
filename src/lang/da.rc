@@ -62,4 +62,9 @@ BEGIN
     328 "Lys proceslinje"
     329 "Mørk proceslinje"
     330 "%s (din)"
+    331 "Farve"
+    332 "Fasthold"
+    333 "Samme som Udseende"
+    334 "Grøn"
+    335 "Anden farve..."
 END

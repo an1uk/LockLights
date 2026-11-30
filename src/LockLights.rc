@@ -42,42 +42,56 @@ END
  * captions here are placeholders. Sections use bold headings rather than
  * group boxes: a group box's caption can't be recoloured in dark mode.
  * Controls are sized with room for longer translations. */
-IDD_SETTINGS DIALOGEX 0, 0, 490, 226
+IDD_SETTINGS DIALOGEX 0, 0, 570, 226
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "LockLights Settings"
 FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
     /* ---- left column: what to show and how it looks ---- */
-    LTEXT           "Indicators", IDC_HDR_BASE + 0, 7, 6, 240, 10
+    LTEXT           "Indicators", IDC_HDR_BASE + 0, 7, 6, 320, 10
     LTEXT           "Show", IDC_LBL_SHOW, 12, 20, 92, 16
     LTEXT           "Label when on", IDC_LBL_ONLABEL, 106, 20, 44, 16
     LTEXT           "Label when off", IDC_LBL_OFFLABEL, 152, 20, 44, 16
-    LTEXT           "Hide when off", IDC_LBL_HIDE, 198, 20, 50, 16
+    LTEXT           "Colour", IDC_LBL_COLOR, 198, 20, 28, 16
+    LTEXT           "Hide when off", IDC_LBL_HIDE, 228, 20, 44, 16
+    LTEXT           "Keep", IDC_LBL_KEEP, 274, 20, 52, 16
 
+    /* One row per lock: show, labels, own "on" colour (owner-drawn
+     * swatch), hide when off, and the state to hold it in. */
     AUTOCHECKBOX    "", 1000, 12, 39, 92, 10
     EDITTEXT        1010, 106, 38, 42, 12, ES_AUTOHSCROLL
     EDITTEXT        1020, 152, 38, 42, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1050, 216, 39, 12, 10
+    PUSHBUTTON      "", 1110, 198, 38, 26, 12, BS_OWNERDRAW
+    AUTOCHECKBOX    "", 1050, 243, 39, 12, 10
+    COMBOBOX        1120, 274, 37, 52, 60, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "", 1001, 12, 53, 92, 10
     EDITTEXT        1011, 106, 52, 42, 12, ES_AUTOHSCROLL
     EDITTEXT        1021, 152, 52, 42, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1051, 216, 53, 12, 10
+    PUSHBUTTON      "", 1111, 198, 52, 26, 12, BS_OWNERDRAW
+    AUTOCHECKBOX    "", 1051, 243, 53, 12, 10
+    COMBOBOX        1121, 274, 51, 52, 60, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "", 1002, 12, 67, 92, 10
     EDITTEXT        1012, 106, 66, 42, 12, ES_AUTOHSCROLL
     EDITTEXT        1022, 152, 66, 42, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1052, 216, 67, 12, 10
+    PUSHBUTTON      "", 1112, 198, 66, 26, 12, BS_OWNERDRAW
+    AUTOCHECKBOX    "", 1052, 243, 67, 12, 10
+    COMBOBOX        1122, 274, 65, 52, 60, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "", 1003, 12, 81, 92, 10
     EDITTEXT        1013, 106, 80, 42, 12, ES_AUTOHSCROLL
     EDITTEXT        1023, 152, 80, 42, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1053, 216, 81, 12, 10
+    PUSHBUTTON      "", 1113, 198, 80, 26, 12, BS_OWNERDRAW
+    AUTOCHECKBOX    "", 1053, 243, 81, 12, 10
+    COMBOBOX        1123, 274, 79, 52, 60, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "", 1004, 12, 95, 92, 10
     EDITTEXT        1014, 106, 94, 42, 12, ES_AUTOHSCROLL
     EDITTEXT        1024, 152, 94, 42, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1054, 216, 95, 12, 10
+    PUSHBUTTON      "", 1114, 198, 94, 26, 12, BS_OWNERDRAW
+    AUTOCHECKBOX    "", 1054, 243, 95, 12, 10
+    COMBOBOX        1124, 274, 93, 52, 60, CBS_DROPDOWNLIST | WS_TABSTOP
 
-    LTEXT           "Appearance", IDC_HDR_BASE + 1, 7, 114, 160, 10
-    PUSHBUTTON      "&Presets...", IDC_PRESETS, 176, 111, 70, 13
+    LTEXT           "Appearance", IDC_HDR_BASE + 1, 7, 114, 240, 10
+    PUSHBUTTON      "&Presets...", IDC_PRESETS, 256, 111, 70, 13
     /* Labels after the first in a row are right-aligned so each sits next
      * to its own control, leaving a clear gap after the previous one. */
     LTEXT           "On:", IDC_LBL_ON, 12, 131, 34, 8
@@ -94,29 +108,29 @@ BEGIN
     COMBOBOX        IDC_LANGUAGE, 64, 166, 182, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
     /* Divider between the columns (drawn in a theme-aware colour). */
-    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 252, 8, 3, 188
+    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 188
 
     /* ---- right column: behaviour and preview ----
      * Checkboxes may wrap to two lines in longer translations. */
-    LTEXT           "Behaviour", IDC_HDR_BASE + 2, 261, 6, 222, 10
-    AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 266, 19, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 266, 37, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 266, 55, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 266, 73, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 266, 91, 217, 18, BS_MULTILINE
+    LTEXT           "Behaviour", IDC_HDR_BASE + 2, 341, 6, 222, 10
+    AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 346, 19, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 346, 37, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 346, 55, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 346, 73, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 346, 91, 217, 18, BS_MULTILINE
     /* SysLink: opens Windows' Toggle Keys setting (a sound for Caps/Num/Scroll Lock) */
-    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 266, 112, 217, 18
+    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 112, 217, 18
 
-    LTEXT           "Preview", IDC_HDR_BASE + 3, 261, 136, 222, 10
-    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 266, 149, 217, 34
+    LTEXT           "Preview", IDC_HDR_BASE + 3, 341, 136, 222, 10
+    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 346, 149, 217, 34
 
     /* ---- bottom ---- */
-    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 197, 476, 3
+    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 197, 556, 3
     CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 208, 150, 10
-    PUSHBUTTON      "&Reset defaults", IDC_RESET, 266, 205, 70, 14
-    DEFPUSHBUTTON   "OK", IDOK, 340, 205, 46, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 389, 205, 46, 14
-    PUSHBUTTON      "&Apply", IDC_APPLY, 438, 205, 45, 14
+    PUSHBUTTON      "&Reset defaults", IDC_RESET, 346, 205, 70, 14
+    DEFPUSHBUTTON   "OK", IDOK, 420, 205, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 469, 205, 46, 14
+    PUSHBUTTON      "&Apply", IDC_APPLY, 518, 205, 45, 14
 END
 
 /* ---- about window -------------------------------------------------------
@@ -145,6 +159,7 @@ END
 
 /* ---- translations ------------------------------------------------------- */
 #include "lang/en.rc"
+#include "lang/ar.rc"
 #include "lang/cs.rc"
 #include "lang/da.rc"
 #include "lang/de.rc"
@@ -152,6 +167,7 @@ END
 #include "lang/es.rc"
 #include "lang/fi.rc"
 #include "lang/fr.rc"
+#include "lang/he.rc"
 #include "lang/hu.rc"
 #include "lang/it.rc"
 #include "lang/ja.rc"

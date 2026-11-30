@@ -9,6 +9,7 @@
 
 const wchar_t *const STYLE_NAMES[STYLE_COUNT] = { L"Flat", L"Lit", L"Glow" };
 const wchar_t *const OFF_NAMES[OFF_COUNT]     = { L"Flat", L"Unlit", L"Outline" };
+const wchar_t *const KEEP_NAMES[KEEP_COUNT]   = { L"Any", L"On", L"Off" };
 
 /* Index of `name` in `names`, or `def` if it is not there. */
 static int LookupName(const wchar_t *name, const wchar_t *const *names, int count, int def)
@@ -59,10 +60,10 @@ static const wchar_t *IniPath(void)
     return g_ini;
 }
 
-static COLORREF ReadColor(const wchar_t *key, COLORREF def)
+static COLORREF ReadColor(const wchar_t *section, const wchar_t *key, COLORREF def)
 {
     wchar_t b[16];
-    GetPrivateProfileStringW(L"General", key, L"", b, 16, IniPath());
+    GetPrivateProfileStringW(section, key, L"", b, 16, IniPath());
     if (b[0] != L'#' || wcslen(b) != 7) return def;
     wchar_t *end;
     unsigned long v = wcstoul(b + 1, &end, 16);
@@ -70,11 +71,18 @@ static COLORREF ReadColor(const wchar_t *key, COLORREF def)
     return RGB((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
 }
 
-static void WriteColor(const wchar_t *key, COLORREF c)
+/* CLR_INVALID removes the key (no colour of its own). */
+static BOOL WriteColor(const wchar_t *section, const wchar_t *key, COLORREF c)
 {
+    if (c == CLR_INVALID) return WritePrivateProfileStringW(section, key, NULL, IniPath());
     wchar_t b[16];
     StringCchPrintfW(b, 16, L"#%02X%02X%02X", GetRValue(c), GetGValue(c), GetBValue(c));
-    WritePrivateProfileStringW(L"General", key, b, IniPath());
+    return WritePrivateProfileStringW(section, key, b, IniPath());
+}
+
+COLORREF Settings_LockColor(const Settings *s, int i)
+{
+    return s->lock[i].color != CLR_INVALID ? s->lock[i].color : s->onColor;
 }
 
 void Settings_Defaults(Settings *s)
@@ -92,6 +100,8 @@ void Settings_Defaults(Settings *s)
     for (int i = 0; i < LOCK_COUNT; i++) {
         s->lock[i].show    = LOCKS[i].defShow;
         s->lock[i].hideOff = FALSE;
+        s->lock[i].keep    = KEEP_ANY;
+        s->lock[i].color   = CLR_INVALID;
         StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
         StringCchCopyW(s->lock[i].off, LABEL_MAX, LOCKS[i].defOff);
     }
@@ -102,6 +112,8 @@ void Settings_Sanitize(Settings *s)
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!s->lock[i].on[0])  StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
         if (!s->lock[i].off[0]) StringCchCopyW(s->lock[i].off, LABEL_MAX, LOCKS[i].defOff);
+        if (!LOCKS[i].canKeep || s->lock[i].keep < 0 || s->lock[i].keep >= KEEP_COUNT)
+            s->lock[i].keep = KEEP_ANY;
     }
 }
 
@@ -109,9 +121,9 @@ void Settings_Load(Settings *s)
 {
     const wchar_t *ini = IniPath();
     Settings_Defaults(s);
-    s->onColor   = ReadColor(L"OnColor",   s->onColor);
-    s->offColor  = ReadColor(L"OffColor",  s->offColor);
-    s->textColor = ReadColor(L"TextColor", s->textColor);
+    s->onColor   = ReadColor(L"General", L"OnColor",   s->onColor);
+    s->offColor  = ReadColor(L"General", L"OffColor",  s->offColor);
+    s->textColor = ReadColor(L"General", L"TextColor", s->textColor);
     wchar_t name[16];
     GetPrivateProfileStringW(L"General", L"OnStyle", L"", name, 16, ini);
     s->style = LookupName(name, STYLE_NAMES, STYLE_COUNT, s->style);
@@ -126,6 +138,9 @@ void Settings_Load(Settings *s)
         LockCfg *c = &s->lock[i];
         c->show    = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
         c->hideOff = GetPrivateProfileIntW(LOCKS[i].key, L"HideWhenOff", c->hideOff, ini) != 0;
+        c->color   = ReadColor(LOCKS[i].key, L"OnColor", CLR_INVALID);
+        GetPrivateProfileStringW(LOCKS[i].key, L"Keep", L"", name, 16, ini);
+        c->keep    = LookupName(name, KEEP_NAMES, KEEP_COUNT, KEEP_ANY);
         GetPrivateProfileStringW(LOCKS[i].key, L"OnLabel",  LOCKS[i].defOn,  c->on,  LABEL_MAX, ini);
         GetPrivateProfileStringW(LOCKS[i].key, L"OffLabel", LOCKS[i].defOff, c->off, LABEL_MAX, ini);
     }
@@ -160,9 +175,9 @@ BOOL Settings_Save(const Settings *s)
     const wchar_t *ini = IniPath();
     EnsureIniFile();
 
-    WriteColor(L"OnColor",   s->onColor);
-    WriteColor(L"OffColor",  s->offColor);
-    WriteColor(L"TextColor", s->textColor);
+    WriteColor(L"General", L"OnColor",   s->onColor);
+    WriteColor(L"General", L"OffColor",  s->offColor);
+    WriteColor(L"General", L"TextColor", s->textColor);
     if (s->style >= 0 && s->style < STYLE_COUNT)
         WritePrivateProfileStringW(L"General", L"OnStyle", STYLE_NAMES[s->style], ini);
     if (s->offStyle >= 0 && s->offStyle < OFF_COUNT)
@@ -180,6 +195,12 @@ BOOL Settings_Save(const Settings *s)
         const LockCfg *c = &s->lock[i];
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"Show", c->show ? L"1" : L"0", ini);
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"HideWhenOff", c->hideOff ? L"1" : L"0", ini);
+        if (c->keep > KEEP_ANY && c->keep < KEEP_COUNT)
+            ok &= WritePrivateProfileStringW(LOCKS[i].key, L"Keep", KEEP_NAMES[c->keep], ini);
+        else
+            WritePrivateProfileStringW(LOCKS[i].key, L"Keep", NULL, ini); /* removing a missing key may "fail" */
+        if (c->color != CLR_INVALID) ok &= WriteColor(LOCKS[i].key, L"OnColor", c->color);
+        else WriteColor(LOCKS[i].key, L"OnColor", CLR_INVALID);
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"OnLabel",  c->on,  ini);
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"OffLabel", c->off, ini);
     }

@@ -16,6 +16,7 @@
 #include <dwmapi.h>
 #include "theme.h"
 #include "app.h"
+#include "lang.h"
 
 #define DARK_BG     RGB(0x20, 0x20, 0x20)
 #define DARK_EDIT   RGB(0x2D, 0x2D, 0x2D)
@@ -144,14 +145,17 @@ static LRESULT DrawCheckbox(const NMCUSTOMDRAW *cd)
     if (th) CloseThemeData(th);
 
     wchar_t text[256];
-    int len = GetWindowTextW(h, text, ARRAYSIZE(text));
+    GetWindowTextW(h, text, ARRAYSIZE(text));
+    Lang_Embed(text, ARRAYSIZE(text));
+    int len = lstrlenW(text);
     if (len > 0) {
         HGDIOBJ of = SelectObject(dc, (HFONT)SendMessageW(h, WM_GETFONT, 0, 0));
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, disabled ? DARK_DIM : DARK_TEXT);
         /* BS_MULTILINE checkboxes wrap, like their light-mode versions. */
         BOOL multi = (GetWindowLongW(h, GWL_STYLE) & BS_MULTILINE) != 0;
-        UINT fmt = DT_LEFT | DT_NOCLIP | (multi ? DT_WORDBREAK : DT_SINGLELINE);
+        UINT fmt = DT_LEFT | DT_NOCLIP | (multi ? DT_WORDBREAK : DT_SINGLELINE) |
+                   Lang_DrawTextFlags();
         if (SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL) fmt |= DT_HIDEPREFIX;
         RECT tr = rc;
         tr.left = gr.right + gs.cx / 3 + 1;

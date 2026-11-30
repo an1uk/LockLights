@@ -63,4 +63,9 @@ BEGIN
     328 "Světlý hlavní panel"
     329 "Tmavý hlavní panel"
     330 "%s (váš)"
+    331 "Barva"
+    332 "Držet"
+    333 "Stejná jako Vzhled"
+    334 "Zelená"
+    335 "Jiná barva..."
 END

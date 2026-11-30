@@ -9,6 +9,7 @@ typedef struct {
     const wchar_t *defOn;    /* default label when on     */
     const wchar_t *defOff;   /* default label when off    */
     BOOL           defShow;  /* shown on first run        */
+    BOOL           canKeep;  /* may be held on or off     */
 } LockDef;
 
 extern const LockDef LOCKS[LOCK_COUNT];
@@ -22,5 +23,9 @@ BOOL Locks_IsTracked(UINT vk);
 /* Read the current toggle state of every lock into out[]. */
 void Locks_Read(BOOL out[LOCK_COUNT]);
 
-/* Toggle lock i by sending its key press. */
+/* Toggle lock i by sending its key press (ignores a second request within
+ * 300 ms, as clicks can arrive twice). */
 void Locks_Toggle(int i);
+
+/* Send lock i's key press now, with no debounce. */
+void Locks_Press(int i);

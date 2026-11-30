@@ -392,6 +392,7 @@ void Icon_CombinedGrid(int n, int *cols, int *rows)
 HICON Icon_CreateCombined(const IconLook *lk, int n,
                           const wchar_t *const *onLabels,
                           const wchar_t *const *offLabels,
+                          const COLORREF *onColors,
                           const BOOL *states, int size)
 {
     if (n <= 0) return NULL;
@@ -422,7 +423,8 @@ HICON Icon_CreateCombined(const IconLook *lk, int n,
         memset(px, 0, (size_t)size * size * 4); /* transparent gaps */
         for (int k = 0; k < n; k++) {
             CellLook c = states[k]
-                ? (CellLook){ onLabels[k],  lk->onColor,  lk->textColor, OnKind(lk)  }
+                ? (CellLook){ onLabels[k], onColors ? onColors[k] : lk->onColor,
+                              lk->textColor, OnKind(lk) }
                 : (CellLook){ offLabels[k], lk->offColor, lk->textColor, OffKind(lk) };
             int x0 = ox + (k % cols) * (cw + gap);
             int y0 = oy + (k / cols) * (ch + gap);

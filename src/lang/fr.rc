@@ -66,4 +66,9 @@ BEGIN
     328 "Barre des tâches claire"
     329 "Barre des tâches sombre"
     330 "%s (la vôtre)"
+    331 "Couleur"
+    332 "Maintenir"
+    333 "Comme dans Apparence"
+    334 "Vert"
+    335 "Autre couleur..."
 END

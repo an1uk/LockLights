@@ -63,4 +63,9 @@ BEGIN
     328 "Lichte taakbalk"
     329 "Donkere taakbalk"
     330 "%s (de jouwe)"
+    331 "Kleur"
+    332 "Vasthouden"
+    333 "Zoals bij Weergave"
+    334 "Groen"
+    335 "Andere kleur..."
 END

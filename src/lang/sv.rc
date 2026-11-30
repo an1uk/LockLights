@@ -62,4 +62,9 @@ BEGIN
     328 "Ljust aktivitetsfält"
     329 "Mörkt aktivitetsfält"
     330 "%s (ditt)"
+    331 "Färg"
+    332 "Håll"
+    333 "Samma som Utseende"
+    334 "Grön"
+    335 "Annan färg..."
 END

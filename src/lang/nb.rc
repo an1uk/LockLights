@@ -63,4 +63,9 @@ BEGIN
     328 "Lys oppgavelinje"
     329 "Mørk oppgavelinje"
     330 "%s (din)"
+    331 "Farge"
+    332 "Hold"
+    333 "Samme som Utseende"
+    334 "Grønn"
+    335 "Annen farge..."
 END

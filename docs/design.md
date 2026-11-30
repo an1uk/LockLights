@@ -68,6 +68,18 @@ hardware-only and invisible to Windows).
   Insert are flagged as extended keys, and a 300 ms debounce stops a
   double click, or Enter on a focused tray icon (which Windows reports
   twice), from toggling straight back.
+- **Keep on/off** (Caps, Num and Scroll Lock only) checks the state on
+  every refresh, which already follows each lock key press, focus change,
+  unlock and resume, so it costs nothing while idle. A lock found in the
+  wrong state gets its key sent straight back (no debounce), and its icon
+  keeps the held state meanwhile, so it doesn't flicker or pop up. Insert
+  and Kana are excluded: their key press also reaches the focused app
+  (overtype mode, the IME). If something keeps undoing the correction
+  (another program or a keyboard driver), it pauses after 10 corrections
+  in 2 seconds rather than fight forever; a person can't press that fast.
+- **Per-lock colour** overrides the shared "on" colour for one lock
+  (`OnColor` in its INI section; absent means the shared colour). High
+  contrast still uses the theme's colours for every lock.
 - **Hide when off** sets `NIS_HIDDEN` rather than deleting the icon, so it
   keeps its tray position.
 - **Combined icon** paints one cell per visible lock into a single icon
@@ -123,9 +135,20 @@ hardware-only and invisible to Windows).
   user's preferred UI languages (`GetUserPreferredUILanguages`) and takes
   the first we have, matching by exact language and then by primary
   language (Chinese picks Simplified or Traditional by region). The
-  installer uses Inno Setup's own translations (19 languages, the rest in
+  installer uses Inno Setup's own translations (21 languages, the rest in
   English) with LockLights' few installer strings in
   `installer/messages.iss`.
+- **Right-to-left languages** (Arabic, Hebrew) mirror Settings, About and
+  the pop-up. Dialogs get `WS_EX_LAYOUTRTL` patched into a copy of their
+  template (the process default layout doesn't reach template dialogs),
+  and their controls inherit it. Mirrored DCs would also flip bitmaps, so
+  owner-drawn previews use `LAYOUT_BITMAPORIENTATIONPRESERVED` and the
+  About icon opts out of mirroring. Text LockLights draws itself, tray
+  tips and notifications are wrapped in Unicode right-to-left embedding
+  marks, because `DT_RTLREADING` only works with an Arabic or Hebrew font.
+  Menus use `TPM_LAYOUTRTL` and open from the anchor's right edge.
+  Switching direction in Settings reopens the window, since mirroring is
+  fixed when a window is created.
 - **Settings layout**: two columns: what to show and how it looks on the
   left, behaviour and the preview on the right, separated by a 1 px
   theme-coloured divider. Behaviour checkboxes are `BS_MULTILINE` so long
@@ -168,8 +191,19 @@ hardware-only and invisible to Windows).
   flag. The path is repaired if the exe moves.
 - **Single instance** via a named mutex. A second launch opens Settings in
   the running instance.
-- **Working set** is trimmed after start-up and after the Settings dialog
-  closes.
+- **Resource use**:
+  - The working set is trimmed after start-up, after Settings or About
+    closes, after an update check and after icons are rebuilt.
+  - DLLs needed only now and then (WinHTTP and BCrypt for updates,
+    comdlg32 for the colour picker, dwmapi and uxtheme for dialog
+    theming) are delay-loaded (`-Xlink=-delayload:`), so a normal start
+    maps five fewer DLLs.
+  - The process asks for efficiency mode (EcoQoS, via
+    `ProcessPowerThrottling`), so Windows runs its few microseconds of
+    work per key press on efficient cores at low clock speed. Low memory
+    priority makes its pages the first reclaimed under memory pressure.
+  - What remains is mostly Windows' own DLLs: Shell_NotifyIcon needs
+    shell32, which brings in combase and friends.
 
 ## Releases
 

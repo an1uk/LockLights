@@ -64,4 +64,9 @@ BEGIN
     328 "Világos tálca"
     329 "Sötét tálca"
     330 "%s (az Öné)"
+    331 "Szín"
+    332 "Rögzítés"
+    333 "Ugyanaz, mint a Megjelenés"
+    334 "Zöld"
+    335 "Más szín..."
 END

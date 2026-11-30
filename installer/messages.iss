@@ -4,12 +4,14 @@
 
 [Languages]
 Name: "en";   MessagesFile: "compiler:Default.isl"
+Name: "ar";   MessagesFile: "compiler:Languages\Arabic.isl"
 Name: "cs";   MessagesFile: "compiler:Languages\Czech.isl"
 Name: "da";   MessagesFile: "compiler:Languages\Danish.isl"
 Name: "de";   MessagesFile: "compiler:Languages\German.isl"
 Name: "es";   MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "fi";   MessagesFile: "compiler:Languages\Finnish.isl"
 Name: "fr";   MessagesFile: "compiler:Languages\French.isl"
+Name: "he";   MessagesFile: "compiler:Languages\Hebrew.isl"
 Name: "hu";   MessagesFile: "compiler:Languages\Hungarian.isl"
 Name: "it";   MessagesFile: "compiler:Languages\Italian.isl"
 Name: "ja";   MessagesFile: "compiler:Languages\Japanese.isl"
@@ -25,12 +27,14 @@ Name: "uk";   MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [CustomMessages]
 en.AutoStart=Start LockLights automatically when I sign in to Windows
+ar.AutoStart=تشغيل LockLights تلقائيًا عند تسجيل الدخول إلى Windows
 cs.AutoStart=Spouštět LockLights automaticky po přihlášení do Windows
 da.AutoStart=Start LockLights automatisk, når jeg logger på Windows
 de.AutoStart=LockLights bei der Windows-Anmeldung automatisch starten
 es.AutoStart=Iniciar LockLights automáticamente al iniciar sesión en Windows
 fi.AutoStart=Käynnistä LockLights automaattisesti, kun kirjaudun Windowsiin
 fr.AutoStart=Démarrer LockLights automatiquement à l'ouverture de session Windows
+he.AutoStart=הפעל את LockLights באופן אוטומטי כשאני נכנס ל-Windows
 hu.AutoStart=A LockLights automatikus indítása a Windowsba való bejelentkezéskor
 it.AutoStart=Avvia LockLights automaticamente all'accesso a Windows
 ja.AutoStart=Windows へのサインイン時に LockLights を自動的に起動する

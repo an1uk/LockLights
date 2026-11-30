@@ -1,10 +1,10 @@
 #pragma once
 
 #define APP_VER_MAJOR   1
-#define APP_VER_MINOR   4
-#define APP_VER_PATCH   4
+#define APP_VER_MINOR   5
+#define APP_VER_PATCH   0
 #ifndef APP_VERSION     /* test builds may override, e.g. to exercise updates */
-#define APP_VERSION     "1.4.4"
+#define APP_VERSION     "1.5.0"
 #endif
 
 #define IDI_APP         1
@@ -50,6 +50,10 @@
 #define IDC_LANGUAGE     1100
 #define IDC_DIVIDER      1101   /* line between the two columns */
 #define IDC_DIVIDER2     1102   /* line above the buttons */
+#define IDC_LBL_COLOR    1103
+#define IDC_LBL_KEEP     1104
+#define IDC_LCOLOR_BASE  1110   /* + lock index: own "on" colour swatch */
+#define IDC_KEEP_BASE    1120   /* + lock index: Keep combo box */
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -69,6 +73,9 @@
 #define IDM_UPDATE_CHECK    2004
 #define IDM_UPDATE_INSTALL  2005
 #define IDM_PRESET_BASE     2100   /* + preset index */
+#define IDM_LCOLOR_SHARED   2110   /* a lock's colour menu: use the shared one */
+#define IDM_LCOLOR_PRESET   2111   /* + preset index */
+#define IDM_LCOLOR_CUSTOM   2119
 
 /* ---- string table (src/lang/<code>.rc) -----------------------------------
  * Strings are grouped in blocks of 16 by id; keep ids stable so existing
@@ -133,3 +140,8 @@
 #define IDS_PREVIEW_LIGHT   328
 #define IDS_PREVIEW_DARK    329
 #define IDS_PREVIEW_YOURS   330   /* "%s (yours)" */
+#define IDS_COL_COLOR       331
+#define IDS_COL_KEEP        332
+#define IDS_LCOLOR_SHARED   333   /* "Same as Appearance" */
+#define IDS_LCOLOR_GREEN    334
+#define IDS_LCOLOR_CUSTOM   335   /* "Other colour..." */

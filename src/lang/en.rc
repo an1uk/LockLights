@@ -74,4 +74,9 @@ BEGIN
     328 "Light taskbar"
     329 "Dark taskbar"
     330 "%s (yours)"
+    331 "Colour"
+    332 "Keep"
+    333 "Same as Appearance"
+    334 "Green"
+    335 "Other colour..."
 END

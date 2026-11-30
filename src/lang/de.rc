@@ -66,4 +66,9 @@ BEGIN
     328 "Helle Taskleiste"
     329 "Dunkle Taskleiste"
     330 "%s (Ihre)"
+    331 "Farbe"
+    332 "Halten"
+    333 "Wie unter Darstellung"
+    334 "Grün"
+    335 "Andere Farbe..."
 END

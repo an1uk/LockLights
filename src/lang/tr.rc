@@ -64,4 +64,9 @@ BEGIN
     328 "Açık görev çubuğu"
     329 "Koyu görev çubuğu"
     330 "%s (sizinki)"
+    331 "Renk"
+    332 "Sabitle"
+    333 "Görünüm ile aynı"
+    334 "Yeşil"
+    335 "Başka renk..."
 END

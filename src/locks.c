@@ -3,11 +3,13 @@
 #include "resource.h"
 
 const LockDef LOCKS[LOCK_COUNT] = {
-    { L"Caps",   VK_CAPITAL, L"A", L"a", TRUE  },
-    { L"Num",    VK_NUMLOCK, L"1", L"1", TRUE  },
-    { L"Scroll", VK_SCROLL,  L"S", L"S", FALSE },
-    { L"Insert", VK_INSERT,  L"I", L"I", FALSE },
-    { L"Kana",   VK_KANA,    L"K", L"K", FALSE },
+    { L"Caps",   VK_CAPITAL, L"A", L"a", TRUE,  TRUE  },
+    { L"Num",    VK_NUMLOCK, L"1", L"1", TRUE,  TRUE  },
+    { L"Scroll", VK_SCROLL,  L"S", L"S", FALSE, TRUE  },
+    /* Insert and Kana can't be held: pressing them also reaches the app in
+     * front (overtype mode, the IME), so only the user should do that. */
+    { L"Insert", VK_INSERT,  L"I", L"I", FALSE, FALSE },
+    { L"Kana",   VK_KANA,    L"K", L"K", FALSE, FALSE },
 };
 
 const wchar_t *Locks_Name(int i)
@@ -48,7 +50,11 @@ void Locks_Toggle(int i)
     DWORD now = GetTickCount();
     if (last[i] && now - last[i] < 300) return;
     last[i] = now;
+    Locks_Press(i);
+}
 
+void Locks_Press(int i)
+{
     UINT vk = LOCKS[i].vk;
     INPUT in[2];
     ZeroMemory(in, sizeof in);

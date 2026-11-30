@@ -19,25 +19,30 @@ without lock lights.
   with your own 1-4 character labels (default `A`/`a` for Caps, `1` for Num)
 - **Looks**: Lit, Glow or Flat when on; Unlit, Outline or Flat when off;
   custom colours with presets (including colour-blind-friendly blue and
-  amber, and your Windows accent colour)
+  amber, and your Windows accent colour), and a different colour per lock
+  if you like
 - **Click an icon to toggle its lock** (optional), which is handy on
   laptops with no Num or Scroll Lock key
+- **Keep a lock on or off**: for example Num Lock always on or Caps Lock
+  always off; LockLights switches it straight back if it changes
 - **Hide when off** per lock, or **combine all locks into one icon**
 - **Optional pop-up** ("Caps Lock On") when a lock changes
 - **Follows Windows**: light/dark mode, accent-coloured taskbar,
   high-contrast themes and display scaling
-- **22 languages**, picked automatically from your Windows language list,
-  or chosen in Settings
+- **24 languages**, picked automatically from your Windows language list,
+  or chosen in Settings; Arabic and Hebrew get mirrored, right-to-left
+  windows
 - **Updates**: checks at most weekly (optional); one click installs a
   verified update
-- **Light**: ~180 KB single exe, ~2 MB of memory, **0% CPU when idle**
-  (nothing polls), native x64 and ARM64 builds, written in C
+- **Light**: ~200 KB single exe, under 100 KB of private memory once
+  started, **0% CPU when idle** (nothing polls), runs in Windows'
+  efficiency mode, native x64 and ARM64 builds, written in C
 
 ## Install
 
 Download from the [latest release](https://github.com/an1uk/LockLights/releases/latest):
 
-- **`LockLights-<version>-setup.exe`**: installer for x64 and ARM64, in 19
+- **`LockLights-<version>-setup.exe`**: installer for x64 and ARM64, in 21
   languages picked from Windows. It needs no admin rights and can start
   LockLights with Windows.
 - **`LockLights-<version>-portable-<x64|arm64>.zip`**: just the exe.
@@ -75,8 +80,8 @@ matches the published checksum. See [SECURITY.md](SECURITY.md).
 
 ## Languages
 
-English, Čeština, Dansk, Deutsch, Ελληνικά, Español, Suomi, Français,
-Magyar, Italiano, 日本語, 한국어, Norsk bokmål, Nederlands, Polski,
+English, العربية, Čeština, Dansk, Deutsch, Ελληνικά, Español, Suomi,
+Français, עברית, Magyar, Italiano, 日本語, 한국어, Norsk bokmål, Nederlands, Polski,
 Português (Brasil), Русский, Svenska, Türkçe, Українська, 简体中文 and
 繁體中文.
 

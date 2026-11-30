@@ -2,6 +2,7 @@
  * nothing the rest of the time. Both follow light/dark mode and high
  * contrast through theme.c. */
 
+#include <string.h>
 #include <windows.h>
 #include <commdlg.h>
 #include <commctrl.h>
@@ -16,9 +17,19 @@
 #define PRESET_COUNT  4 /* green, blue, amber, Windows accent */
 #define HEADING_COUNT 4
 
+/* The colour presets (the fourth is the Windows accent colour). Blue and
+ * amber stay distinct from the grey "off" icons for people who cannot
+ * easily tell green apart. */
+static const COLORREF PRESETS[3] = {
+    DEFAULT_ON_COLOR,          /* green */
+    RGB(0x2F, 0x81, 0xF7),     /* blue  */
+    RGB(0xC9, 0x7A, 0x0A),     /* amber */
+};
+
 static HWND     g_dlg;
 static Settings g_edit;      /* working copy shown in the dialog */
 static BOOL     g_loading;   /* ignore change notifications while filling */
+static BOOL     g_reopen;    /* Apply changed the reading direction        */
 static COLORREF g_custom[16];
 static HFONT    g_headingFont;
 
@@ -79,6 +90,32 @@ static void OpenLink(const NMHDR *nh)
 
 static void DrawDivider(const DRAWITEMSTRUCT *di);
 
+/* Run a dialog, mirrored for right-to-left languages. Windows' process
+ * default layout doesn't reach dialogs made from a template, so set
+ * WS_EX_LAYOUTRTL in a copy of the template; the controls inherit it. */
+static INT_PTR RunDialog(int id, HWND owner, DLGPROC proc)
+{
+    if (!Lang_IsRtl())
+        return DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(id), owner, proc, 0);
+    HRSRC   res  = FindResourceW(g_hInst, MAKEINTRESOURCEW(id), (LPCWSTR)RT_DIALOG);
+    DWORD   size = res ? SizeofResource(g_hInst, res) : 0;
+    const void *tpl = res ? LockResource(LoadResource(g_hInst, res)) : NULL;
+    void   *copy = size ? HeapAlloc(GetProcessHeap(), 0, size) : NULL;
+    if (!tpl || !copy || size < 16) {
+        if (copy) HeapFree(GetProcessHeap(), 0, copy);
+        return DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(id), owner, proc, 0);
+    }
+    memcpy(copy, tpl, size);
+    /* DLGTEMPLATEEX: dlgVer, signature (WORDs), helpID, exStyle (DWORDs). */
+    DWORD exStyle;
+    memcpy(&exStyle, (BYTE *)copy + 8, sizeof exStyle);
+    exStyle |= WS_EX_LAYOUTRTL;
+    memcpy((BYTE *)copy + 8, &exStyle, sizeof exStyle);
+    INT_PTR r = DialogBoxIndirectParamW(g_hInst, (LPCDLGTEMPLATEW)copy, owner, proc, 0);
+    HeapFree(GetProcessHeap(), 0, copy);
+    return r;
+}
+
 /* ---- About window --------------------------------------------------------
  * Styled like Settings: same margins, bold section heading and dividers. */
 
@@ -95,6 +132,10 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         int  isz = MulDiv(32, (int)(dpi ? dpi : 96), 96);
         bigIcon = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, isz, isz, 0);
         SendDlgItemMessageW(d, IDC_ABOUT_ICON, STM_SETICON, (WPARAM)bigIcon, 0);
+        /* In a mirrored (right-to-left) window the icon would be drawn back
+         * to front; keep its place but draw it unmirrored. */
+        HWND iconCtl = GetDlgItem(d, IDC_ABOUT_ICON);
+        SetWindowLongW(iconCtl, GWL_EXSTYLE, GetWindowLongW(iconCtl, GWL_EXSTYLE) & ~WS_EX_LAYOUTRTL);
         titleFont = DeriveFont(d, FW_SEMIBOLD, 150);
         if (titleFont) SendDlgItemMessageW(d, IDC_ABOUT_TITLE, WM_SETFONT, (WPARAM)titleFont, TRUE);
         /* Same heading style as the Settings sections. */
@@ -153,8 +194,9 @@ void App_ShowAbout(HWND owner)
     if (open) return;
     open = TRUE;
     App_InitLinkControl();
-    DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(IDD_ABOUT), owner, AboutProc, 0);
+    RunDialog(IDD_ABOUT, owner, AboutProc);
     open = FALSE;
+    if (!owner) App_Trim(); /* opened from the tray; Settings trims itself */
 }
 
 /* ---- Settings window ----------------------------------------------------- */
@@ -165,6 +207,7 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_HDR_BASE + 2, IDS_HDR_BEHAVIOUR },  { IDC_HDR_BASE + 3, IDS_HDR_PREVIEW },
     { IDC_LBL_SHOW, IDS_COL_SHOW },  { IDC_LBL_ONLABEL, IDS_COL_ON },
     { IDC_LBL_OFFLABEL, IDS_COL_OFF }, { IDC_LBL_HIDE, IDS_COL_HIDE },
+    { IDC_LBL_COLOR, IDS_COL_COLOR }, { IDC_LBL_KEEP, IDS_COL_KEEP },
     { IDC_LBL_ON, IDS_LBL_ON }, { IDC_LBL_OFF, IDS_LBL_OFF }, { IDC_LBL_TEXT, IDS_LBL_TEXT },
     { IDC_PRESETS, IDS_BTN_PRESETS },
     { IDC_LBL_ONSTYLE, IDS_LBL_ONSTYLE }, { IDC_LBL_OFFSTYLE, IDS_LBL_OFFSTYLE },
@@ -203,6 +246,15 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
         SendDlgItemMessageW(d, IDC_OFF_BASE + i, EM_SETLIMITTEXT, LABEL_MAX - 1, 0);
         SetDlgItemTextW(d, IDC_ON_BASE + i,  s->lock[i].on);
         SetDlgItemTextW(d, IDC_OFF_BASE + i, s->lock[i].off);
+        /* Keep: "-", On, Off. Locks that can't be held stay at "-". */
+        HWND keep = GetDlgItem(d, IDC_KEEP_BASE + i);
+        SendMessageW(keep, CB_RESETCONTENT, 0, 0);
+        SendMessageW(keep, CB_ADDSTRING, 0, (LPARAM)L"\x2014");
+        SendMessageW(keep, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_ON));
+        SendMessageW(keep, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_OFF));
+        SendMessageW(keep, CB_SETCURSEL, (WPARAM)s->lock[i].keep, 0);
+        EnableWindow(keep, LOCKS[i].canKeep);
+        InvalidateRect(GetDlgItem(d, IDC_LCOLOR_BASE + i), NULL, TRUE);
     }
     FillCombo(GetDlgItem(d, IDC_STYLE),    IDS_STYLE_BASE,    STYLE_COUNT, s->style);
     FillCombo(GetDlgItem(d, IDC_OFFSTYLE), IDS_OFFSTYLE_BASE, OFF_COUNT,   s->offStyle);
@@ -237,6 +289,8 @@ static void ReadControls(HWND d)
         g_edit.lock[i].hideOff = Checked(d, IDC_HIDE_BASE + i);
         GetDlgItemTextW(d, IDC_ON_BASE + i,  g_edit.lock[i].on,  LABEL_MAX);
         GetDlgItemTextW(d, IDC_OFF_BASE + i, g_edit.lock[i].off, LABEL_MAX);
+        LRESULT k = SendDlgItemMessageW(d, IDC_KEEP_BASE + i, CB_GETCURSEL, 0, 0);
+        g_edit.lock[i].keep = LOCKS[i].canKeep && k > 0 && k < KEEP_COUNT ? (int)k : KEEP_ANY;
     }
     LRESULT sel = SendDlgItemMessageW(d, IDC_STYLE, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < STYLE_COUNT) g_edit.style = (int)sel;
@@ -257,12 +311,17 @@ static BOOL Apply(HWND d)
     int shown = 0;
     for (int i = 0; i < LOCK_COUNT; i++) shown += g_edit.lock[i].show;
     if (!shown) {
-        MessageBoxW(d, App_Str(IDS_NEED_ONE), APP_NAME, MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(d, App_Str(IDS_NEED_ONE), APP_NAME, MB_OK | MB_ICONINFORMATION |
+                    (Lang_IsRtl() ? MB_RTLREADING | MB_RIGHT : 0));
         return FALSE;
     }
     Settings_Sanitize(&g_edit);
     BOOL langChanged = lstrcmpiW(g_edit.lang, g_settings.lang) != 0;
+    BOOL wasRtl = Lang_IsRtl();
     App_Apply(&g_edit, Checked(d, IDC_AUTOSTART));
+    /* Switching between left-to-right and right-to-left needs the window
+     * rebuilt (mirroring is fixed when a window is created). */
+    g_reopen = Lang_IsRtl() != wasRtl;
     if (langChanged) {
         /* Switch the open window to the new language straight away. */
         SetSettingsText(d);
@@ -270,6 +329,12 @@ static BOOL Apply(HWND d)
     }
     LoadControls(d, &g_edit, Autostart_IsEnabled()); /* show sanitised values */
     return TRUE;
+}
+
+static void InvalidateLockColors(HWND d)
+{
+    for (int i = 0; i < LOCK_COUNT; i++)
+        InvalidateRect(GetDlgItem(d, IDC_LCOLOR_BASE + i), NULL, TRUE);
 }
 
 static void PickColor(HWND d, COLORREF *c)
@@ -287,8 +352,7 @@ static void PickColor(HWND d, COLORREF *c)
     }
 }
 
-/* Colour presets for the "on" colour. Blue and amber stay distinct from
- * the grey "off" icons for people who cannot easily tell green apart. */
+/* Colour presets for the shared "on" colour. */
 static void ShowPresets(HWND d)
 {
     HMENU m = CreatePopupMenu();
@@ -297,23 +361,55 @@ static void ShowPresets(HWND d)
         AppendMenuW(m, MF_STRING, IDM_PRESET_BASE + (UINT)k, App_Str(IDS_PRESET_BASE + (UINT)k));
     RECT r;
     GetWindowRect(GetDlgItem(d, IDC_PRESETS), &r);
-    UINT cmd = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN,
-                                      r.left, r.bottom, d, NULL);
+    UINT cmd = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_TOPALIGN | Lang_MenuFlags(TPM_LEFTALIGN),
+                                      Lang_IsRtl() ? r.right : r.left, r.bottom, d, NULL);
     DestroyMenu(m);
     if (cmd < IDM_PRESET_BASE || cmd >= IDM_PRESET_BASE + PRESET_COUNT) return;
 
-    static const COLORREF presets[] = {
-        DEFAULT_ON_COLOR,          /* green  */
-        RGB(0x2F, 0x81, 0xF7),     /* blue   */
-        RGB(0xC9, 0x7A, 0x0A),     /* amber  */
-    };
     int k = (int)(cmd - IDM_PRESET_BASE);
-    g_edit.onColor   = k < 3 ? presets[k] : App_AccentColor();
+    g_edit.onColor   = k < 3 ? PRESETS[k] : App_AccentColor();
     g_edit.offColor  = DEFAULT_OFF_COLOR;
     g_edit.textColor = DEFAULT_TEXT_COLOR;
     InvalidateRect(GetDlgItem(d, IDC_COLOR_ON), NULL, TRUE);
     InvalidateRect(GetDlgItem(d, IDC_COLOR_OFF), NULL, TRUE);
     InvalidateRect(GetDlgItem(d, IDC_COLOR_TEXT), NULL, TRUE);
+    InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
+    InvalidateLockColors(d); /* those using the shared colour change too */
+}
+
+/* A lock's own "on" colour: the shared Appearance colour (the default),
+ * a preset, or any colour. */
+static void LockColorMenu(HWND d, int i)
+{
+    HMENU m = CreatePopupMenu();
+    if (!m) return;
+    COLORREF *c = &g_edit.lock[i].color;
+    AppendMenuW(m, MF_STRING | (*c == CLR_INVALID ? MF_CHECKED : 0), IDM_LCOLOR_SHARED,
+                App_Str(IDS_LCOLOR_SHARED));
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING, IDM_LCOLOR_PRESET + 0, App_Str(IDS_LCOLOR_GREEN));
+    for (int k = 1; k < PRESET_COUNT; k++)
+        AppendMenuW(m, MF_STRING, IDM_LCOLOR_PRESET + (UINT)k, App_Str(IDS_PRESET_BASE + (UINT)k));
+    AppendMenuW(m, MF_STRING, IDM_LCOLOR_CUSTOM, App_Str(IDS_LCOLOR_CUSTOM));
+    RECT r;
+    GetWindowRect(GetDlgItem(d, IDC_LCOLOR_BASE + i), &r);
+    UINT cmd = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_TOPALIGN | Lang_MenuFlags(TPM_LEFTALIGN),
+                                      Lang_IsRtl() ? r.right : r.left, r.bottom, d, NULL);
+    DestroyMenu(m);
+
+    if (cmd == IDM_LCOLOR_SHARED) {
+        *c = CLR_INVALID;
+    } else if (cmd >= IDM_LCOLOR_PRESET && cmd < IDM_LCOLOR_PRESET + PRESET_COUNT) {
+        int k = (int)(cmd - IDM_LCOLOR_PRESET);
+        *c = k < 3 ? PRESETS[k] : App_AccentColor();
+    } else if (cmd == IDM_LCOLOR_CUSTOM) {
+        COLORREF pick = Settings_LockColor(&g_edit, i);
+        PickColor(d, &pick);
+        if (pick != Settings_LockColor(&g_edit, i)) *c = pick;
+    } else {
+        return;
+    }
+    InvalidateRect(GetDlgItem(d, IDC_LCOLOR_BASE + i), NULL, TRUE);
     InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
 }
 
@@ -378,11 +474,13 @@ static void DrawStripIcons(HDC dc, const IconLook *lk, int x, int y, int s)
 {
     int gap = s / 4 + 1;
     const wchar_t *onL[LOCK_COUNT], *offL[LOCK_COUNT];
+    COLORREF col[LOCK_COUNT];
     int n = 0;
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_edit.lock[i].show) continue;
         onL[n]  = g_edit.lock[i].on[0]  ? g_edit.lock[i].on  : LOCKS[i].defOn;
         offL[n] = g_edit.lock[i].off[0] ? g_edit.lock[i].off : LOCKS[i].defOff;
+        col[n]  = lk->highContrast ? lk->onColor : Settings_LockColor(&g_edit, i);
         n++;
     }
 
@@ -390,13 +488,15 @@ static void DrawStripIcons(HDC dc, const IconLook *lk, int x, int y, int s)
         /* Combined icon: all on, then all off. */
         BOOL allOn[LOCK_COUNT]  = { TRUE, TRUE, TRUE, TRUE, TRUE };
         BOOL allOff[LOCK_COUNT] = { FALSE, FALSE, FALSE, FALSE, FALSE };
-        DrawIconAt(dc, Icon_CreateCombined(lk, n, onL, offL, allOn, s), &x, y, s, gap);
-        DrawIconAt(dc, Icon_CreateCombined(lk, n, onL, offL, allOff, s), &x, y, s, gap);
+        DrawIconAt(dc, Icon_CreateCombined(lk, n, onL, offL, col, allOn, s), &x, y, s, gap);
+        DrawIconAt(dc, Icon_CreateCombined(lk, n, onL, offL, col, allOff, s), &x, y, s, gap);
         return;
     }
     for (int k = 0; k < n; k++) {
         HICON on, off;
-        Icon_CreatePair(lk, onL[k], offL[k], s, &on, &off);
+        IconLook cell = *lk;
+        cell.onColor = col[k];
+        Icon_CreatePair(&cell, onL[k], offL[k], s, &on, &off);
         DrawIconAt(dc, on,  &x, y, s, gap);
         DrawIconAt(dc, off, &x, y, s, gap);
         x += gap * 3;
@@ -411,6 +511,7 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
 {
     HDC  dc = di->hDC;
     RECT rc = di->rcItem;
+    Lang_KeepBitmapsUnmirrored(dc);
     FillRect(dc, &rc, GetSysColorBrush(COLOR_BTNFACE));
     if (Theme_IsDark()) {
         HBRUSH b = CreateSolidBrush(Theme_Background());
@@ -439,6 +540,7 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
             StringCchPrintfW(labels[k], ARRAYSIZE(labels[k]), App_Str(IDS_PREVIEW_YOURS), name);
         else
             StringCchCopyW(labels[k], ARRAYSIZE(labels[k]), name);
+        Lang_Embed(labels[k], ARRAYSIZE(labels[k]));
         SIZE ts = { 0, 0 };
         GetTextExtentPoint32W(dc, labels[k], (int)wcslen(labels[k]), &ts);
         if (ts.cx > labelW) labelW = ts.cx;
@@ -461,7 +563,8 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
         int pad = s / 2;
         RECT tr = { strip.left + pad, strip.top, strip.left + pad + labelW, strip.bottom };
         SetTextColor(dc, hc ? GetSysColor(COLOR_WINDOWTEXT) : dark ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x1A, 0x1A, 0x1A));
-        DrawTextW(dc, labels[k], -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+        DrawTextW(dc, labels[k], -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX |
+                  Lang_DrawTextFlags());
 
         lk.darkTaskbar = dark;
         int x = tr.right + (labelW ? pad : 0);
@@ -509,6 +612,12 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_COLOR_OFF:  DrawSwatch(di, g_edit.offColor);  return TRUE;
         case IDC_COLOR_TEXT: DrawSwatch(di, g_edit.textColor); return TRUE;
         case IDC_PREVIEW:    DrawPreview(di);                  return TRUE;
+        default:
+            if (di->CtlID >= IDC_LCOLOR_BASE && di->CtlID < IDC_LCOLOR_BASE + LOCK_COUNT) {
+                DrawSwatch(di, Settings_LockColor(&g_edit, (int)di->CtlID - IDC_LCOLOR_BASE));
+                return TRUE;
+            }
+            break;
         case IDC_DIVIDER:
         case IDC_DIVIDER2:   DrawDivider(di);                  return TRUE;
         }
@@ -538,13 +647,19 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
             (id >= IDC_HIDE_BASE && id < IDC_HIDE_BASE + LOCK_COUNT && code == BN_CLICKED) ||
             (id >= IDC_ON_BASE && id < IDC_OFF_BASE + LOCK_COUNT && code == EN_CHANGE) ||
             ((id == IDC_STYLE || id == IDC_OFFSTYLE) && code == CBN_SELCHANGE) ||
+            (id >= IDC_KEEP_BASE && id < IDC_KEEP_BASE + LOCK_COUNT && code == CBN_SELCHANGE) ||
             (id == IDC_COMBINE && code == BN_CLICKED)) {
             ReadControls(d);
             InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
             return TRUE;
         }
+        if (id >= IDC_LCOLOR_BASE && id < IDC_LCOLOR_BASE + LOCK_COUNT && code == BN_CLICKED) {
+            LockColorMenu(d, id - IDC_LCOLOR_BASE);
+            return TRUE;
+        }
         switch (id) {
-        case IDC_COLOR_ON:   PickColor(d, &g_edit.onColor);   InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
+        case IDC_COLOR_ON:   PickColor(d, &g_edit.onColor);   InvalidateRect((HWND)lp, NULL, TRUE);
+                             InvalidateLockColors(d); return TRUE;
         case IDC_COLOR_OFF:  PickColor(d, &g_edit.offColor);  InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
         case IDC_COLOR_TEXT: PickColor(d, &g_edit.textColor); InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
         case IDC_PRESETS:    ShowPresets(d); return TRUE;
@@ -553,7 +668,7 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
             LoadControls(d, &g_edit, Checked(d, IDC_AUTOSTART));
             return TRUE;
         case IDC_APPLY:
-            Apply(d);
+            if (Apply(d) && g_reopen) EndDialog(d, IDRETRY); /* reopen mirrored */
             return TRUE;
         case IDOK:
             if (Apply(d)) EndDialog(d, IDOK);
@@ -586,10 +701,14 @@ void Dialog_Show(void)
         return;
     }
     App_InitLinkControl(); /* for the links */
-    DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(IDD_SETTINGS), NULL, DlgProc, 0);
-    g_dlg = NULL;
+    INT_PTR r;
+    do {
+        g_reopen = FALSE;
+        r = RunDialog(IDD_SETTINGS, NULL, DlgProc);
+        g_dlg = NULL;
+    } while (r == IDRETRY);
     /* Return the dialog's memory to Windows now that it is closed. */
-    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+    App_Trim();
 }
 
 void Dialog_Close(void)

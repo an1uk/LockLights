@@ -1,3 +1,4 @@
+#include <string.h>
 #include "lang.h"
 #include "app.h"
 
@@ -7,6 +8,7 @@
  * compiler. Keep in step with the LANGUAGE lines in src/lang/ *.rc. */
 const LangDef LANGS[] = {
     { L"en",    L"English",                                MAKELANGID(LANG_ENGLISH,    SUBLANG_ENGLISH_US) },
+    { L"ar",    L"\u0627\u0644\u0639\u0631\u0628\u064A\u0629", MAKELANGID(LANG_ARABIC, SUBLANG_ARABIC_SAUDI_ARABIA) },
     { L"cs",    L"Čeština",                      MAKELANGID(LANG_CZECH,      SUBLANG_CZECH_CZECH_REPUBLIC) },
     { L"da",    L"Dansk",                                  MAKELANGID(LANG_DANISH,     SUBLANG_DANISH_DENMARK) },
     { L"de",    L"Deutsch",                                MAKELANGID(LANG_GERMAN,     SUBLANG_GERMAN) },
@@ -14,6 +16,7 @@ const LangDef LANGS[] = {
     { L"es",    L"Español",                           MAKELANGID(LANG_SPANISH,    SUBLANG_SPANISH_MODERN) },
     { L"fi",    L"Suomi",                                  MAKELANGID(LANG_FINNISH,    SUBLANG_FINNISH_FINLAND) },
     { L"fr",    L"Français",                          MAKELANGID(LANG_FRENCH,     SUBLANG_FRENCH) },
+    { L"he",    L"\u05E2\u05D1\u05E8\u05D9\u05EA", MAKELANGID(LANG_HEBREW, SUBLANG_HEBREW_ISRAEL) },
     { L"hu",    L"Magyar",                                 MAKELANGID(LANG_HUNGARIAN,  SUBLANG_HUNGARIAN_HUNGARY) },
     { L"it",    L"Italiano",                               MAKELANGID(LANG_ITALIAN,    SUBLANG_ITALIAN) },
     { L"ja",    L"日本語",                     MAKELANGID(LANG_JAPANESE,   SUBLANG_JAPANESE_JAPAN) },
@@ -80,6 +83,41 @@ void Lang_Set(const wchar_t *code)
         if (lstrcmpiW(code, LANGS[i].code) == 0) id = LANGS[i].id;
     g_lang = id ? id : FromWindows();
     App_ClearStrings();
+    /* Mirror every window created from now on (Settings, About, the
+     * pop-up), so their layout reads right to left. */
+    SetProcessDefaultLayout(Lang_IsRtl() ? LAYOUT_RTL : 0);
 }
 
 LANGID Lang_Current(void) { return g_lang; }
+
+BOOL Lang_IsRtl(void)
+{
+    WORD p = PRIMARYLANGID(g_lang);
+    return p == LANG_ARABIC || p == LANG_HEBREW;
+}
+
+void Lang_Embed(wchar_t *text, size_t cch)
+{
+    size_t len = (size_t)lstrlenW(text);
+    if (!Lang_IsRtl() || len + 3 > cch) return;
+    memmove(text + 1, text, len * sizeof(wchar_t));
+    text[0]       = 0x202B; /* RIGHT-TO-LEFT EMBEDDING */
+    text[len + 1] = 0x202C; /* POP DIRECTIONAL FORMATTING */
+    text[len + 2] = 0;
+}
+
+UINT Lang_DrawTextFlags(void) { return Lang_IsRtl() ? DT_RTLREADING : 0; }
+
+UINT Lang_MenuFlags(UINT alignTo)
+{
+    if (!Lang_IsRtl()) return alignTo;
+    UINT swapped = alignTo == TPM_LEFTALIGN ? TPM_RIGHTALIGN
+                 : alignTo == TPM_RIGHTALIGN ? TPM_LEFTALIGN : alignTo;
+    return swapped | TPM_LAYOUTRTL;
+}
+
+void Lang_KeepBitmapsUnmirrored(HDC dc)
+{
+    if (GetLayout(dc) & LAYOUT_RTL)
+        SetLayout(dc, LAYOUT_RTL | LAYOUT_BITMAPORIENTATIONPRESERVED);
+}

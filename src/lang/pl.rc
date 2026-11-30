@@ -63,4 +63,9 @@ BEGIN
     328 "Jasny pasek zadań"
     329 "Ciemny pasek zadań"
     330 "%s (Twój)"
+    331 "Kolor"
+    332 "Utrzymuj"
+    333 "Jak w sekcji Wygląd"
+    334 "Zielony"
+    335 "Inny kolor..."
 END

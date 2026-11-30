@@ -63,4 +63,9 @@ BEGIN
     328 "Barra de tarefas clara"
     329 "Barra de tarefas escura"
     330 "%s (a sua)"
+    331 "Cor"
+    332 "Manter"
+    333 "Igual a Aparência"
+    334 "Verde"
+    335 "Outra cor..."
 END

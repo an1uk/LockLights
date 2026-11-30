@@ -36,9 +36,11 @@ void Icon_CreatePair(const IconLook *look, const wchar_t *onLabel,
 void Icon_CombinedGrid(int n, int *cols, int *rows);
 
 /* Render n indicators side by side in one size x size icon. states[k]
- * picks the on or off label/look of cell k. All cells share one font
- * size (fitted to every on and off label), so nothing jumps on toggle. */
+ * picks the on or off label/look of cell k; onColors[k] is cell k's "on"
+ * colour (NULL: look->onColor for all). All cells share one font size
+ * (fitted to every on and off label), so nothing jumps on toggle. */
 HICON Icon_CreateCombined(const IconLook *look, int n,
                           const wchar_t *const *onLabels,
                           const wchar_t *const *offLabels,
+                          const COLORREF *onColors,
                           const BOOL *states, int size);

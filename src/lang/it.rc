@@ -67,4 +67,9 @@ BEGIN
     328 "Barra delle applicazioni chiara"
     329 "Barra delle applicazioni scura"
     330 "%s (la tua)"
+    331 "Colore"
+    332 "Mantieni"
+    333 "Come in Aspetto"
+    334 "Verde"
+    335 "Altro colore..."
 END

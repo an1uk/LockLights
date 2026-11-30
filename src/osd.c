@@ -11,6 +11,7 @@
 #include "app.h"
 #include "osd.h"
 #include "resource.h"
+#include "lang.h"
 
 #define OSD_CLASS   L"LockLightsOsd"
 #define TIMER_HOLD  1
@@ -39,6 +40,7 @@ static void Text(wchar_t *buf, size_t cch)
 {
     StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_Name(g_lock),
                      App_Str(g_on ? IDS_ON : IDS_OFF));
+    Lang_Embed(buf, cch);
 }
 
 /* Size and place the pop-up near the bottom of the monitor the mouse is on. */
@@ -86,6 +88,7 @@ static void Paint(HWND h)
     BOOL dark = App_TaskbarIsDark();
     COLORREF bg = hc ? GetSysColor(COLOR_WINDOW)     : dark ? RGB(0x2B, 0x2B, 0x2B) : RGB(0xF9, 0xF9, 0xF9);
     COLORREF fg = hc ? GetSysColor(COLOR_WINDOWTEXT) : dark ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x1A, 0x1A, 0x1A);
+    Lang_KeepBitmapsUnmirrored(dc); /* right to left: mirrored, icon intact */
     HBRUSH b = CreateSolidBrush(bg);
     FillRect(dc, &rc, b);
     DeleteObject(b);
@@ -93,7 +96,7 @@ static void Paint(HWND h)
     /* The lock's own tray icon, large. */
     int isz = Px(32);
     IconLook lk;
-    App_GetLook(&g_settings, &lk);
+    App_GetLockLook(&g_settings, g_lock, &lk);
     HICON on = NULL, off = NULL;
     Icon_CreatePair(&lk, g_settings.lock[g_lock].on, g_settings.lock[g_lock].off, isz, &on, &off);
     HICON ic = g_on ? on : off;
@@ -108,7 +111,8 @@ static void Paint(HWND h)
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, fg);
     RECT tr = { Px(16) + isz + Px(12), 0, rc.right, rc.bottom };
-    DrawTextW(dc, text, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+    DrawTextW(dc, text, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX |
+              Lang_DrawTextFlags());
     SelectObject(dc, of);
     DeleteObject(f);
 
@@ -171,7 +175,8 @@ void Osd_Show(int lock, BOOL on)
     }
     if (!g_osd) {
         g_osd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED |
-                                WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+                                WS_EX_TRANSPARENT | WS_EX_NOACTIVATE |
+                                (Lang_IsRtl() ? WS_EX_LAYOUTRTL : 0),
                                 OSD_CLASS, L"", WS_POPUP, 0, 0, 1, 1,
                                 NULL, NULL, g_hInst, NULL);
         if (!g_osd) return;

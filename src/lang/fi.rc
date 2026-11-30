@@ -63,4 +63,9 @@ BEGIN
     328 "Vaalea tehtäväpalkki"
     329 "Tumma tehtäväpalkki"
     330 "%s (sinun)"
+    331 "Väri"
+    332 "Pidä"
+    333 "Sama kuin Ulkoasu"
+    334 "Vihreä"
+    335 "Muu väri..."
 END

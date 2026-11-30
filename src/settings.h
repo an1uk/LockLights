@@ -5,11 +5,17 @@
 
 #define LABEL_MAX 5 /* up to 4 characters + terminator */
 
+/* Hold a lock in one state (LockCfg.keep). */
+enum { KEEP_ANY, KEEP_ON, KEEP_OFF, KEEP_COUNT };
+
 typedef struct {
-    BOOL    show;
-    BOOL    hideOff;          /* only show the icon while the lock is on */
-    wchar_t on[LABEL_MAX];
-    wchar_t off[LABEL_MAX];
+    BOOL     show;
+    BOOL     hideOff;         /* only show the icon while the lock is on */
+    int      keep;            /* KEEP_*; only for locks with canKeep      */
+    COLORREF color;           /* own "on" colour, or CLR_INVALID for the
+                                 shared one                               */
+    wchar_t  on[LABEL_MAX];
+    wchar_t  off[LABEL_MAX];
 } LockCfg;
 
 typedef struct {
@@ -33,6 +39,10 @@ typedef struct {
 /* INI names of the looks, indexed by STYLE_* and OFF_*. */
 extern const wchar_t *const STYLE_NAMES[STYLE_COUNT];
 extern const wchar_t *const OFF_NAMES[OFF_COUNT];
+extern const wchar_t *const KEEP_NAMES[KEEP_COUNT];
+
+/* The "on" colour lock i is drawn with. */
+COLORREF Settings_LockColor(const Settings *s, int i);
 
 void Settings_Defaults(Settings *s);
 void Settings_Load(Settings *s);

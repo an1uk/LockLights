@@ -117,6 +117,31 @@ void App_ClearStrings(void)
     g_stringCount = 0;
 }
 
+/* ---- resource use ------------------------------------------------------ */
+
+void App_Trim(void)
+{
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
+
+/* LockLights does a few microseconds of work per key press, so tell Windows
+ * it never needs speed: "efficiency mode" (EcoQoS) runs it on efficient
+ * cores at low clock speed, and low memory priority lets Windows reclaim
+ * its pages first when memory is short. Both are hints; older Windows
+ * versions ignore them. */
+static void UseFewResources(void)
+{
+    PROCESS_POWER_THROTTLING_STATE pt;
+    ZeroMemory(&pt, sizeof pt);
+    pt.Version     = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    pt.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    pt.StateMask   = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &pt, sizeof pt);
+
+    MEMORY_PRIORITY_INFORMATION mp = { MEMORY_PRIORITY_LOW };
+    SetProcessInformation(GetCurrentProcess(), ProcessMemoryPriority, &mp, sizeof mp);
+}
+
 /* ---- taskbar and theme ------------------------------------------------- */
 
 int App_TrayIconSize(void)
@@ -194,6 +219,13 @@ void App_GetLook(const Settings *s, IconLook *lk)
     }
 }
 
+void App_GetLockLook(const Settings *s, int i, IconLook *lk)
+{
+    App_GetLook(s, lk);
+    /* High contrast keeps the theme's own colours for every lock. */
+    if (!lk->highContrast) lk->onColor = Settings_LockColor(s, i);
+}
+
 /* ---- icons ------------------------------------------------------------- */
 
 static void App_Exit(void)
@@ -224,18 +256,20 @@ static void BuildIcons(void)
     g_hc       = App_HighContrast();
     if (g_settings.combine) return; /* built per update: cells come and go */
 
-    IconLook lk;
-    App_GetLook(&g_settings, &lk);
-    for (int i = 0; i < LOCK_COUNT; i++)
-        if (g_settings.lock[i].show)
-            Icon_CreatePair(&lk, g_settings.lock[i].on, g_settings.lock[i].off,
-                            g_iconSize, &g_icons[i][1], &g_icons[i][0]);
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        if (!g_settings.lock[i].show) continue;
+        IconLook lk;
+        App_GetLockLook(&g_settings, i, &lk);
+        Icon_CreatePair(&lk, g_settings.lock[i].on, g_settings.lock[i].off,
+                        g_iconSize, &g_icons[i][1], &g_icons[i][0]);
+    }
 }
 
 static void BuildCombined(void)
 {
     if (g_combined) { DestroyIcon(g_combined); g_combined = NULL; }
     const wchar_t *onL[LOCK_COUNT], *offL[LOCK_COUNT];
+    COLORREF col[LOCK_COUNT];
     BOOL st[LOCK_COUNT];
     int n = 0;
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -243,6 +277,7 @@ static void BuildCombined(void)
         g_cellLock[n] = i;
         onL[n]  = g_settings.lock[i].on;
         offL[n] = g_settings.lock[i].off;
+        col[n]  = Settings_LockColor(&g_settings, i);
         st[n]   = g_state[i];
         n++;
     }
@@ -251,7 +286,8 @@ static void BuildCombined(void)
     Icon_CombinedGrid(n, &g_cols, &g_rows);
     IconLook lk;
     App_GetLook(&g_settings, &lk);
-    g_combined = Icon_CreateCombined(&lk, n, onL, offL, st, g_iconSize);
+    g_combined = Icon_CreateCombined(&lk, n, onL, offL, lk.highContrast ? NULL : col,
+                                     st, g_iconSize);
 }
 
 /* ---- tray -------------------------------------------------------------- */
@@ -280,6 +316,7 @@ static void FillNid(NOTIFYICONDATAW *nid, UINT id)
             wchar_t line[64];
             StringCchPrintfW(line, ARRAYSIZE(line), App_Str(IDS_TIP_FMT),
                              Locks_Name(i), App_Str(g_state[i] ? IDS_ON : IDS_OFF));
+            Lang_Embed(line, ARRAYSIZE(line));
             if (nid->szTip[0]) StringCchCatW(nid->szTip, ARRAYSIZE(nid->szTip), L"\n");
             StringCchCatW(nid->szTip, ARRAYSIZE(nid->szTip), line);
         }
@@ -289,6 +326,7 @@ static void FillNid(NOTIFYICONDATAW *nid, UINT id)
         nid->dwState = Visible(i) ? 0 : NIS_HIDDEN;
         StringCchPrintfW(nid->szTip, ARRAYSIZE(nid->szTip), App_Str(IDS_TIP_FMT),
                          Locks_Name(i), App_Str(g_state[i] ? IDS_ON : IDS_OFF));
+        Lang_Embed(nid->szTip, ARRAYSIZE(nid->szTip));
     }
 }
 
@@ -380,6 +418,8 @@ static void ShowBalloon(const wchar_t *text, BOOL isUpdateOffer)
     nid.dwInfoFlags = NIIF_INFO;
     StringCchCopyW(nid.szInfoTitle, ARRAYSIZE(nid.szInfoTitle), App_Str(IDS_UPDATE_TITLE));
     StringCchCopyW(nid.szInfo, ARRAYSIZE(nid.szInfo), text);
+    Lang_Embed(nid.szInfo, ARRAYSIZE(nid.szInfo));
+    Lang_Embed(nid.szInfoTitle, ARRAYSIZE(nid.szInfoTitle));
     g_balloonIsUpdate = isUpdateOffer;
     Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
@@ -457,10 +497,50 @@ static int CombinedHit(int x, int y)
 
 /* ---- state ------------------------------------------------------------- */
 
+static void ScheduleRefresh(void);
+
+/* A fight with another program toggles many times a second; a person
+ * can't press a key that fast, so this never stops a real correction. */
+#define KEEP_LIMIT     10    /* corrections allowed per lock...           */
+#define KEEP_WINDOW_MS 2000  /* ...within this long, before pausing       */
+
+/* Put lock i back into the state Settings holds it in. Returns TRUE if a
+ * key press was sent. Gives up for a while if something keeps changing it
+ * back (another app or a keyboard driver), rather than fighting forever. */
+static BOOL Enforce(int i, BOOL state)
+{
+    static DWORD since[LOCK_COUNT];
+    static int   count[LOCK_COUNT];
+    int keep = g_settings.lock[i].keep;
+    if (keep == KEEP_ANY || !LOCKS[i].canKeep || state == (keep == KEEP_ON))
+        return FALSE;
+    DWORD now = GetTickCount();
+    if (!count[i] || now - since[i] > KEEP_WINDOW_MS) { since[i] = now; count[i] = 0; }
+    if (count[i] >= KEEP_LIMIT) return FALSE;
+    count[i]++;
+    Locks_Press(i);
+    return TRUE;
+}
+
+static BOOL AnyKept(void)
+{
+    for (int i = 0; i < LOCK_COUNT; i++)
+        if (g_settings.lock[i].keep != KEEP_ANY && LOCKS[i].canKeep) return TRUE;
+    return FALSE;
+}
+
 static void Refresh(BOOL force)
 {
     BOOL now[LOCK_COUNT];
     Locks_Read(now);
+    /* A held lock that was changed is put straight back. Its icon keeps
+     * the held state meanwhile, so it doesn't flicker or pop up; a second
+     * look confirms the press worked. */
+    BOOL corrected = FALSE;
+    for (int i = 0; i < LOCK_COUNT; i++)
+        if (Enforce(i, now[i])) { now[i] = !now[i]; corrected = TRUE; }
+    if (corrected) ScheduleRefresh();
+
     BOOL any = force;
     int  changed = -1;
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -498,6 +578,7 @@ static void Rebuild(void)
     BuildIcons();
     g_retries = 0;
     TrayAddMissing();
+    if (AnyKept()) ScheduleRefresh(); /* put held locks right */
 }
 
 void App_Apply(const Settings *s, BOOL autostart)
@@ -561,8 +642,8 @@ static void ShowMenu(int x, int y)
 
     /* Required so the menu closes when the user clicks elsewhere. */
     SetForegroundWindow(g_hwnd);
-    UINT cmd = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_RIGHTBUTTON |
-                                      TPM_NONOTIFY, x, y, g_hwnd, NULL);
+    UINT cmd = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY |
+                                      Lang_MenuFlags(TPM_LEFTALIGN), x, y, g_hwnd, NULL);
     PostMessageW(g_hwnd, WM_NULL, 0, 0);
     DestroyMenu(m);
     Command(cmd);
@@ -602,6 +683,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_APP_UPDATE:
         UpdateResult((int)wp, (BOOL)lp);
+        App_Trim(); /* the network code is done for now */
         return 0;
 
     case WM_APP_TRAY: {
@@ -665,6 +747,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             App_HighContrast() != g_hc) {
             BuildIcons();
             TrayUpdateAll();
+            App_Trim();
         }
         break;
 
@@ -709,6 +792,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
 {
     (void)hPrev; (void)show;
     g_hInst = hInst;
+    UseFewResources();
     BOOL wantExit     = HasArg(cmdLine, L"exit");
     BOOL wantSettings = HasArg(cmdLine, L"settings");
     /* --startup: start quietly; if a copy is already running, do nothing
@@ -783,7 +867,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     if (wantSettings) PostMessageW(g_hwnd, WM_APP_SHOWSETTINGS, 0, 0);
 
     /* Start-up work is done; hand unused pages back to Windows. */
-    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+    App_Trim();
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {

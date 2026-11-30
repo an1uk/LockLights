@@ -43,12 +43,19 @@ COLORREF App_AccentColor(void);
  * and for high-contrast mode. */
 void App_GetLook(const Settings *s, IconLook *look);
 
+/* The same for lock i alone, with its own "on" colour (if any). */
+void App_GetLockLook(const Settings *s, int i, IconLook *look);
+
 /* About box with a link to the project page. owner may be NULL. */
 void App_ShowAbout(HWND owner);
 
 /* Register the SysLink control class. comctl32 is loaded on first use
  * only, so it costs nothing until Settings or About is opened. */
 void App_InitLinkControl(void);
+
+/* Hand memory no longer in use back to Windows (after one-off work such
+ * as a window closing or an update check). */
+void App_Trim(void);
 
 /* Settings window (dialog.c). */
 void Dialog_Show(void);
