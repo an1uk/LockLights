@@ -78,16 +78,18 @@ BEGIN
 
     LTEXT           "Appearance", IDC_HDR_BASE + 1, 7, 114, 160, 10
     PUSHBUTTON      "&Presets...", IDC_PRESETS, 176, 111, 70, 13
-    LTEXT           "On:", IDC_LBL_ON, 12, 131, 36, 8
-    PUSHBUTTON      "", IDC_COLOR_ON, 50, 128, 28, 14, BS_OWNERDRAW
-    LTEXT           "Off:", IDC_LBL_OFF, 84, 131, 36, 8
-    PUSHBUTTON      "", IDC_COLOR_OFF, 122, 128, 28, 14, BS_OWNERDRAW
-    LTEXT           "Text:", IDC_LBL_TEXT, 156, 131, 36, 8
-    PUSHBUTTON      "", IDC_COLOR_TEXT, 194, 128, 28, 14, BS_OWNERDRAW
+    /* Labels after the first in a row are right-aligned so each sits next
+     * to its own control, leaving a clear gap after the previous one. */
+    LTEXT           "On:", IDC_LBL_ON, 12, 131, 34, 8
+    PUSHBUTTON      "", IDC_COLOR_ON, 48, 128, 26, 14, BS_OWNERDRAW
+    RTEXT           "Off:", IDC_LBL_OFF, 80, 131, 38, 8
+    PUSHBUTTON      "", IDC_COLOR_OFF, 122, 128, 26, 14, BS_OWNERDRAW
+    RTEXT           "Text:", IDC_LBL_TEXT, 154, 131, 38, 8
+    PUSHBUTTON      "", IDC_COLOR_TEXT, 196, 128, 26, 14, BS_OWNERDRAW
     LTEXT           "On style:", IDC_LBL_ONSTYLE, 12, 150, 50, 8
     COMBOBOX        IDC_STYLE, 64, 148, 62, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Off style:", IDC_LBL_OFFSTYLE, 132, 150, 50, 8
-    COMBOBOX        IDC_OFFSTYLE, 184, 148, 62, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    RTEXT           "Off style:", IDC_LBL_OFFSTYLE, 130, 150, 52, 8
+    COMBOBOX        IDC_OFFSTYLE, 186, 148, 60, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "Language:", IDC_LBL_LANGUAGE, 12, 168, 50, 8
     COMBOBOX        IDC_LANGUAGE, 64, 166, 182, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
