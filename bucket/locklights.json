@@ -1,16 +1,16 @@
 {
-    "version":  "1.4.1",
+    "version":  "1.4.2",
     "description":  "Tiny keyboard lock indicators (Caps, Num, Scroll Lock) for the Windows system tray.",
     "homepage":  "https://github.com/an1uk/LockLights",
     "license":  "MIT",
     "architecture":  {
                          "64bit":  {
-                                       "url":  "https://github.com/an1uk/LockLights/releases/download/v1.4.1/LockLights-1.4.1-portable-x64.zip",
-                                       "hash":  "f2c89cc428f432713b7d3770a7f8ed2e4675b59c5a071b7e234cbf23483bfa42"
+                                       "url":  "https://github.com/an1uk/LockLights/releases/download/v1.4.2/LockLights-1.4.2-portable-x64.zip",
+                                       "hash":  "86ba7d294716ca453d3e6974e9b26b14b2c5cae6d94d2d9a9bd5efa9194a7108"
                                    },
                          "arm64":  {
-                                       "url":  "https://github.com/an1uk/LockLights/releases/download/v1.4.1/LockLights-1.4.1-portable-arm64.zip",
-                                       "hash":  "d816169d2a955f963dd2bc5b23b58373f555e86c07cb40fb46fb6044bfc1f179"
+                                       "url":  "https://github.com/an1uk/LockLights/releases/download/v1.4.2/LockLights-1.4.2-portable-arm64.zip",
+                                       "hash":  "7764e53269f8580a1bee26f9232ee90cbabf0a3ecc253b29cf803ba3d66a4e41"
                                    }
                      },
     "bin":  "LockLights.exe",
