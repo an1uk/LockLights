@@ -56,8 +56,9 @@ an icon. You can:
   are easiest to read at tray size)
 - pick the on, off and text colours
 - choose an **On style**:
-  - **Flat**: a solid square (the default)
   - **Lit**: shaded like a lit LED, with a bright centre and a deeper rim
+    (the default)
+  - **Flat**: a solid square
   - **Glow**: lit, with a soft halo around a slightly smaller square.
     On a light taskbar it uses a soft shadow instead, because a light
     halo would be invisible.
