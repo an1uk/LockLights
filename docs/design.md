@@ -45,6 +45,17 @@ start with Windows.
   white-on-black for coverage (GDI ignores alpha), then composited with an
   anti-aliased rounded square. The font size is fitted against a capital
   "H", so a lowercase "a" stays visibly lowercase.
+- **Icon styles** (Flat / Lit / Glow) apply to the "on" icon only. Every
+  pixel comes from a signed distance to the rounded square, which gives
+  the anti-aliased edge, the halo falloff and the LED shading from one
+  number. Lit brightens by scaling the colour (keeping it saturated)
+  rather than mixing with white, which looked pastel. Glow keeps a bright
+  rim, because a dark rim against the halo reads as an outline. Styles
+  are rendered once per rebuild, so there is no idle cost; animation was
+  rejected for that reason.
+- **About** is a TaskDialog with a hyperlink. comctl32 (for TaskDialog and
+  the SysLink in Settings) is loaded with `LoadLibrary` on first use, so
+  start-up does not pay for it.
 - **Settings** live in an INI file written with the profile API, created
   with a UTF-16 BOM so non-ASCII labels survive. The location is
   `%APPDATA%\LockLights`, or next to the exe for portable mode.

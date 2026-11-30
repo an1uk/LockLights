@@ -16,6 +16,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <commctrl.h>
 #include <wtsapi32.h>
 #include <strsafe.h>
 #include "app.h"
@@ -68,10 +69,11 @@ static void BuildIcons(void)
     g_iconSize = App_TrayIconSize();
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_settings.lock[i].show) continue;
+        /* The style only applies to "on": off stays flat so on stands out. */
         g_icons[i][0] = Icon_Create(g_settings.lock[i].off, g_settings.offColor,
-                                    g_settings.textColor, g_iconSize);
+                                    g_settings.textColor, g_iconSize, STYLE_FLAT);
         g_icons[i][1] = Icon_Create(g_settings.lock[i].on, g_settings.onColor,
-                                    g_settings.textColor, g_iconSize);
+                                    g_settings.textColor, g_iconSize, g_settings.style);
     }
 }
 
@@ -187,19 +189,72 @@ void App_Apply(const Settings *s, BOOL autostart)
 
 /* ---- UI ---------------------------------------------------------------- */
 
-static void ShowAbout(void)
+/* comctl32 v6 (selected by our manifest) is loaded only when needed. */
+static FARPROC ComctlProc(const char *name)
+{
+    static HMODULE mod;
+    if (!mod) mod = LoadLibraryW(L"comctl32.dll");
+    return mod ? GetProcAddress(mod, name) : NULL;
+}
+
+void App_InitLinkControl(void)
+{
+    typedef BOOL (WINAPI *InitFn)(const INITCOMMONCONTROLSEX *);
+    InitFn init = (InitFn)(void (*)(void))ComctlProc("InitCommonControlsEx");
+    if (init) {
+        INITCOMMONCONTROLSEX ic = { sizeof ic, ICC_LINK_CLASS };
+        init(&ic);
+    }
+}
+
+static HRESULT CALLBACK AboutCallback(HWND h, UINT note, WPARAM wp, LPARAM lp, LONG_PTR ref)
+{
+    (void)wp; (void)ref;
+    if (note == TDN_HYPERLINK_CLICKED) {
+        const wchar_t *url = (const wchar_t *)lp;
+        /* Only ever open our own web links. */
+        if (wcsncmp(url, L"https://", 8) == 0)
+            ShellExecuteW(h, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+    }
+    return S_OK;
+}
+
+void App_ShowAbout(HWND owner)
 {
     static BOOL open;
     if (open) return;
     open = TRUE;
-    MessageBoxW(NULL,
-        L"LockLights " L"" APP_VERSION L"\n\n"
-        L"Keyboard lock indicators for the Windows notification area.\n"
+
+    static const wchar_t content[] =
+        L"Keyboard lock indicators for the Windows notification area. "
         L"Green = on, grey = off.\n\n"
-        L"Tip: to keep the icons visible, open Settings > Personalization > "
+        L"Tip: to keep the icons visible, open Windows Settings > Personalization > "
         L"Taskbar > Other system tray icons and switch LockLights on.\n\n"
-        L"Free and open source under the MIT License.",
-        L"About LockLights", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+        L"<a href=\"" APP_URL L"\">github.com/an1uk/LockLights</a>";
+
+    typedef HRESULT (WINAPI *TaskDialogFn)(const TASKDIALOGCONFIG *, int *, int *, BOOL *);
+    TaskDialogFn td = (TaskDialogFn)(void (*)(void))ComctlProc("TaskDialogIndirect");
+    if (td) {
+        TASKDIALOGCONFIG tc;
+        ZeroMemory(&tc, sizeof tc);
+        tc.cbSize             = sizeof tc;
+        tc.hwndParent         = owner;
+        tc.hInstance          = g_hInst;
+        tc.dwFlags            = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION |
+                                (owner ? TDF_POSITION_RELATIVE_TO_WINDOW : 0);
+        tc.dwCommonButtons    = TDCBF_OK_BUTTON;
+        tc.pszWindowTitle     = L"About LockLights";
+        tc.pszMainIcon        = MAKEINTRESOURCEW(IDI_APP);
+        tc.pszMainInstruction = L"LockLights " APP_VERSION;
+        tc.pszContent         = content;
+        tc.pszFooter          = L"Free and open source under the MIT License.";
+        tc.pfCallback         = AboutCallback;
+        td(&tc, NULL, NULL, NULL);
+    } else {
+        /* No TaskDialog (should not happen on Windows 10+): plain text. */
+        MessageBoxW(owner, L"LockLights " APP_VERSION L"\n\n" APP_URL,
+                    L"About LockLights", MB_OK | MB_ICONINFORMATION);
+    }
     open = FALSE;
 }
 
@@ -222,7 +277,7 @@ static void ShowMenu(int x, int y)
 
     switch (cmd) {
     case IDM_SETTINGS: Dialog_Show(); break;
-    case IDM_ABOUT:    ShowAbout(); break;
+    case IDM_ABOUT:    App_ShowAbout(NULL); break;
     case IDM_EXIT:     DestroyWindow(g_hwnd); break;
     }
 }

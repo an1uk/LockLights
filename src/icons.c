@@ -1,15 +1,19 @@
 #include "icons.h"
+#include <math.h>
 #include <string.h>
 #include <stdlib.h>
 
-/* Icons are drawn at runtime so labels, colours and DPI are all free.
+/* Icons are drawn at runtime so labels, colours, style and DPI are free.
  *
- * GDI text rendering ignores the alpha channel, so we draw the label in
- * white on black into a scratch bitmap and use the brightness as text
- * coverage. The final pixel is a blend of background and text colour,
- * with alpha taken from an anti-aliased rounded-square shape. */
+ * GDI text rendering ignores the alpha channel, so the label is drawn in
+ * white on black into a scratch bitmap and its brightness is used as text
+ * coverage. Every output pixel is then built by hand from:
+ *   - a signed distance to the rounded square (anti-aliased edge + halo),
+ *   - the fill colour (flat, or shaded like a lit LED),
+ *   - the text coverage blended on top. */
 
 typedef struct { int l, t, r, b; } Box; /* r/b exclusive; empty if r <= l */
+typedef struct { float r, g, b; } Rgb;  /* 0..255 */
 
 static HBITMAP MakeDib(HDC dc, int w, int h, DWORD **bits)
 {
@@ -47,36 +51,57 @@ static Box DrawInk(HDC dc, DWORD *bits, int w, int h,
     return b;
 }
 
-/* Coverage (0..16) of pixel (x, y) by a size x size square with corner
- * radius r, using 4x4 supersampling. */
-static int ShapeCoverage(int x, int y, int size, float r)
+static float Clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+/* Signed distance from (px, py) to a rounded square centred on (c, c)
+ * with half-size `half` and corner radius `r`: negative inside. */
+static float RoundedSquareDist(float px, float py, float c, float half, float r)
 {
-    int hits = 0;
-    for (int sy = 0; sy < 4; sy++) {
-        for (int sx = 0; sx < 4; sx++) {
-            float px = x + (sx + 0.5f) / 4.0f;
-            float py = y + (sy + 0.5f) / 4.0f;
-            float qx = px < r ? r - px : (px > size - r ? px - (size - r) : 0.0f);
-            float qy = py < r ? r - py : (py > size - r ? py - (size - r) : 0.0f);
-            if (qx * qx + qy * qy <= r * r)
-                hits++;
-        }
-    }
-    return hits;
+    float qx = fabsf(px - c) - (half - r);
+    float qy = fabsf(py - c) - (half - r);
+    float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+    float inside = qx > qy ? qx : qy;
+    return sqrtf(ox * ox + oy * oy) + (inside < 0 ? inside : 0) - r;
 }
 
-static BYTE Mix(BYTE a, BYTE b, unsigned t /* 0..255 */)
+static Rgb ToRgb(COLORREF c) { Rgb v = { GetRValue(c), GetGValue(c), GetBValue(c) }; return v; }
+
+static Rgb MixRgb(Rgb a, Rgb b, float t)
 {
-    return (BYTE)((a * (255 - t) + b * t + 127) / 255);
+    Rgb v = { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t };
+    return v;
 }
 
-HICON Icon_Create(const wchar_t *label, COLORREF bg, COLORREF fg, int size)
+/* Scale brightness while keeping the hue saturated (unlike mixing with
+ * white, which turns colours pastel). */
+static Rgb Brighten(Rgb a, float f)
+{
+    Rgb v = { a.r * f, a.g * f, a.b * f };
+    if (v.r > 255) v.r = 255;
+    if (v.g > 255) v.g = 255;
+    if (v.b > 255) v.b = 255;
+    return v;
+}
+
+static const Rgb WHITE = { 255, 255, 255 };
+static const Rgb BLACK = { 0, 0, 0 };
+
+HICON Icon_Create(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
+                  int size, int style)
 {
     if (size < 8) size = 8;
-    const int pad   = size >= 24 ? size / 10 : 1;
-    const int inner = size - 2 * pad;
-    const int sw    = size * 3, sh = size * 3; /* scratch canvas */
-    const int ox    = size / 2, oy = size * 2; /* baseline origin */
+
+    /* Glow reserves a margin around the square for the halo. */
+    const int   margin = style == STYLE_GLOW ? (size >= 24 ? size / 8 : 2) : 0;
+    const int   box    = size - 2 * margin;        /* square's side      */
+    const float half   = box / 2.0f;
+    const float centre = size / 2.0f;
+    const float radius = box / 4.0f;
+
+    const int pad   = box >= 24 ? box / 10 : 1;
+    const int inner = box - 2 * pad;               /* room for the label */
+    const int sw    = size * 3, sh = size * 3;     /* scratch canvas     */
+    const int ox    = size / 2, oy = size * 2;     /* baseline origin    */
 
     HDC dc = CreateCompatibleDC(NULL);
     if (!dc) return NULL;
@@ -96,7 +121,7 @@ HICON Icon_Create(const wchar_t *label, COLORREF bg, COLORREF fg, int size)
     Box ink = { 0, 0, 0, 0 };
     BOOL haveText = label && label[0];
     if (haveText) {
-        for (int h = size * 3 / 2; h >= 5; h--) {
+        for (int h = box * 3 / 2; h >= 5; h--) {
             HFONT f = CreateFontW(-h, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
                                   DEFAULT_CHARSET, OUT_TT_PRECIS,
                                   CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
@@ -121,25 +146,62 @@ HICON Icon_Create(const wchar_t *label, COLORREF bg, COLORREF fg, int size)
         dy = (size - (ink.b - ink.t)) / 2 - ink.t;
     }
 
+    const Rgb bg = ToRgb(bgColor), fg = ToRgb(fgColor);
+    /* Lit-LED palette: vivid bright core, deeper rim, bright halo. */
+    const Rgb core = MixRgb(Brighten(bg, 1.30f), WHITE, 0.08f);
+    /* With a halo the rim stays bright so the square melts into the glow;
+     * a dark rim there would read as an outline instead. */
+    const Rgb rim  = style == STYLE_GLOW ? Brighten(bg, 1.10f) : MixRgb(bg, BLACK, 0.25f);
+    const Rgb halo = MixRgb(Brighten(bg, 1.45f), WHITE, 0.15f);
+
     DWORD *px = NULL;
     HBITMAP color = MakeDib(dc, size, size, &px);
     HICON icon = NULL;
     if (color) {
-        const float radius = size / 4.0f;
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
-                unsigned t = 0;
+                const float fx = x + 0.5f, fy = y + 0.5f;
+                const float d  = RoundedSquareDist(fx, fy, centre, half, radius);
+
+                /* Square: 1 px anti-aliased edge from the distance. */
+                float a = Clamp01(0.5f - d);
+
+                /* Fill colour. */
+                Rgb c = bg;
+                if (style != STYLE_FLAT) {
+                    float nx = (fx - centre) / half, ny = (fy - centre) / half;
+                    float t  = Clamp01(sqrtf(nx * nx + ny * ny) / 1.25f);
+                    c = MixRgb(core, rim, t * t);
+                    /* Soft highlight across the top third. */
+                    float v = (fy - (centre - half)) / (float)box;
+                    if (v < 0.35f) c = MixRgb(c, WHITE, 0.15f * (1 - v / 0.35f));
+                }
+
+                /* Label. */
                 if (haveText) {
                     int sx = x - dx, sy = y - dy;
-                    if (sx >= 0 && sx < sw && sy >= 0 && sy < sh)
-                        t = scratch[(size_t)sy * sw + sx] & 0xFF;
+                    if (sx >= 0 && sx < sw && sy >= 0 && sy < sh) {
+                        float t = (scratch[(size_t)sy * sw + sx] & 0xFF) / 255.0f;
+                        c = MixRgb(c, fg, t);
+                    }
                 }
-                unsigned a = (unsigned)ShapeCoverage(x, y, size, radius) * 255 / 16;
-                BYTE r = Mix(GetRValue(bg), GetRValue(fg), t);
-                BYTE g = Mix(GetGValue(bg), GetGValue(fg), t);
-                BYTE b = Mix(GetBValue(bg), GetBValue(fg), t);
+
+                /* Halo: fades out with distance beyond the square's edge,
+                 * composited underneath the square. */
+                if (style == STYLE_GLOW && d > 0) {
+                    float g = 1 - d / (margin + 0.5f);
+                    float ga = g > 0 ? 0.9f * g * g : 0;
+                    float outA = a + ga * (1 - a);
+                    if (outA > 0) {
+                        c = MixRgb(halo, c, a / outA);
+                        a = outA;
+                    }
+                }
+
+                unsigned A = (unsigned)(a * 255 + 0.5f);
                 /* Icons take straight (non-premultiplied) alpha. */
-                px[(size_t)y * size + x] = (a << 24) | ((DWORD)r << 16) | ((DWORD)g << 8) | b;
+                px[(size_t)y * size + x] = (A << 24) |
+                    ((DWORD)(c.r + 0.5f) << 16) | ((DWORD)(c.g + 0.5f) << 8) | (DWORD)(c.b + 0.5f);
             }
         }
 

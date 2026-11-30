@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include "locks.h"
+#include "icons.h"
 
 #define LABEL_MAX 5 /* up to 4 characters + terminator */
 
@@ -14,12 +15,16 @@ typedef struct {
     COLORREF onColor;
     COLORREF offColor;
     COLORREF textColor;
+    int      style;      /* STYLE_* look of the "on" icons */
     LockCfg  lock[LOCK_COUNT];
 } Settings;
 
 #define DEFAULT_ON_COLOR   RGB(0x2E, 0xA0, 0x43)
 #define DEFAULT_OFF_COLOR  RGB(0x6E, 0x76, 0x81)
 #define DEFAULT_TEXT_COLOR RGB(0xFF, 0xFF, 0xFF)
+
+/* INI / UI names of the styles, indexed by STYLE_*. */
+extern const wchar_t *const STYLE_NAMES[STYLE_COUNT];
 
 void Settings_Defaults(Settings *s);
 void Settings_Load(Settings *s);

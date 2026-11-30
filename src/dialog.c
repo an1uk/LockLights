@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <commdlg.h>
+#include <commctrl.h>
 #include "app.h"
 #include "icons.h"
 #include "resource.h"
@@ -23,6 +24,11 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
         SetDlgItemTextW(d, IDC_ON_BASE + i,  s->lock[i].on);
         SetDlgItemTextW(d, IDC_OFF_BASE + i, s->lock[i].off);
     }
+    HWND combo = GetDlgItem(d, IDC_STYLE);
+    if (SendMessageW(combo, CB_GETCOUNT, 0, 0) == 0)
+        for (int k = 0; k < STYLE_COUNT; k++)
+            SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)STYLE_NAMES[k]);
+    SendMessageW(combo, CB_SETCURSEL, (WPARAM)s->style, 0);
     CheckDlgButton(d, IDC_AUTOSTART, autostart ? BST_CHECKED : BST_UNCHECKED);
     g_loading = FALSE;
     InvalidateRect(GetDlgItem(d, IDC_COLOR_ON), NULL, TRUE);
@@ -39,6 +45,8 @@ static void ReadControls(HWND d)
         GetDlgItemTextW(d, IDC_ON_BASE + i,  g_edit.lock[i].on,  LABEL_MAX);
         GetDlgItemTextW(d, IDC_OFF_BASE + i, g_edit.lock[i].off, LABEL_MAX);
     }
+    LRESULT sel = SendDlgItemMessageW(d, IDC_STYLE, CB_GETCURSEL, 0, 0);
+    if (sel >= 0 && sel < STYLE_COUNT) g_edit.style = (int)sel;
 }
 
 static BOOL Apply(HWND d)
@@ -102,9 +110,10 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
         if (!g_edit.lock[i].show) continue;
         const wchar_t *labels[2] = { g_edit.lock[i].on[0] ? g_edit.lock[i].on : LOCKS[i].defOn,
                                      g_edit.lock[i].off[0] ? g_edit.lock[i].off : LOCKS[i].defOff };
-        COLORREF bgs[2] = { g_edit.onColor, g_edit.offColor };
+        COLORREF bgs[2]    = { g_edit.onColor, g_edit.offColor };
+        int      styles[2] = { g_edit.style, STYLE_FLAT };
         for (int k = 0; k < 2; k++) {
-            HICON ic = Icon_Create(labels[k], bgs[k], g_edit.textColor, s);
+            HICON ic = Icon_Create(labels[k], bgs[k], g_edit.textColor, s, styles[k]);
             if (ic) {
                 DrawIconEx(di->hDC, x, y, ic, s, s, 0, NULL, DI_NORMAL);
                 DestroyIcon(ic);
@@ -143,11 +152,21 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         break;
     }
 
+    case WM_NOTIFY: {
+        const NMHDR *nh = (const NMHDR *)lp;
+        if (nh->idFrom == IDC_ABOUT && (nh->code == NM_CLICK || nh->code == NM_RETURN)) {
+            App_ShowAbout(d);
+            return TRUE;
+        }
+        break;
+    }
+
     case WM_COMMAND: {
         int id = LOWORD(wp), code = HIWORD(wp);
         if (g_loading) break;
         if ((id >= IDC_SHOW_BASE && id < IDC_SHOW_BASE + LOCK_COUNT && code == BN_CLICKED) ||
-            (id >= IDC_ON_BASE && id < IDC_OFF_BASE + LOCK_COUNT && code == EN_CHANGE)) {
+            (id >= IDC_ON_BASE && id < IDC_OFF_BASE + LOCK_COUNT && code == EN_CHANGE) ||
+            (id == IDC_STYLE && code == CBN_SELCHANGE)) {
             ReadControls(d);
             InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
             return TRUE;
@@ -192,6 +211,7 @@ void Dialog_Show(void)
         SetForegroundWindow(g_dlg);
         return;
     }
+    App_InitLinkControl(); /* for the "About LockLights" link */
     DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(IDD_SETTINGS), NULL, DlgProc, 0);
     g_dlg = NULL;
     /* Return the dialog's memory to Windows now that it is closed. */

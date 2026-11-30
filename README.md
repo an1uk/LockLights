@@ -55,7 +55,17 @@ an icon. You can:
 - set the label shown when each lock is on or off (1-4 characters; 1-2
   are easiest to read at tray size)
 - pick the on, off and text colours
+- choose a **Style** for the "on" icons:
+  - **Flat**: a solid square (the default)
+  - **Lit**: shaded like a lit LED, with a bright centre and a deeper rim
+  - **Glow**: lit, with a soft halo around a slightly smaller square.
+    It is most noticeable on a dark taskbar.
 - turn **Start with Windows** on or off
+
+Off icons always stay flat grey, so a lock that is on stands out.
+
+The settings window also has an **About LockLights** link, which shows
+the version and a link to this page.
 
 Running `LockLights.exe` again while it is already running also opens
 Settings. That helps if you have hidden the icons. **Exit** is on the

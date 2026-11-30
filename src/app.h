@@ -3,6 +3,7 @@
 #include "settings.h"
 
 #define APP_NAME L"LockLights"
+#define APP_URL  L"https://github.com/an1uk/LockLights"
 
 #define WM_APP_TRAY          (WM_APP + 1)
 #define WM_APP_SHOWSETTINGS  (WM_APP + 2)
@@ -15,6 +16,13 @@ void App_Apply(const Settings *s, BOOL autostart);
 
 /* Icon size (pixels) the taskbar currently uses for tray icons. */
 int App_TrayIconSize(void);
+
+/* About box with a link to the project page. owner may be NULL. */
+void App_ShowAbout(HWND owner);
+
+/* Register the SysLink control class. comctl32 is loaded on first use
+ * only, so it costs nothing until Settings or About is opened. */
+void App_InitLinkControl(void);
 
 /* Settings window (dialog.c). */
 void Dialog_Show(void);

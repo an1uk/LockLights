@@ -21,6 +21,8 @@
 #define IDC_AUTOSTART   1040
 #define IDC_RESET       1041
 #define IDC_APPLY       1042
+#define IDC_ABOUT       1043
+#define IDC_STYLE       1044
 
 #define IDM_SETTINGS    2001
 #define IDM_ABOUT       2002
