@@ -144,14 +144,25 @@ static BOOL ParseTag(const char *json, wchar_t *tag, size_t cch)
     if (!p) return FALSE;
     p++;
     if (*p == 'v' || *p == 'V') p++;
+    /* Accept only "N", "N.N" or "N.N.N" (up to 5 digits each). The
+     * version becomes part of a download URL and file name, so nothing
+     * else may get through. */
     size_t n = 0;
+    int parts = 1, digits = 0;
     while (p[n] && p[n] != '"' && n + 1 < cch) {
-        if (!(p[n] == '.' || (p[n] >= '0' && p[n] <= '9'))) return FALSE;
+        if (p[n] >= '0' && p[n] <= '9') {
+            if (++digits > 5) return FALSE;
+        } else if (p[n] == '.' && digits > 0 && parts < 3) {
+            parts++;
+            digits = 0;
+        } else {
+            return FALSE;
+        }
         tag[n] = (wchar_t)p[n];
         n++;
     }
     tag[n] = 0;
-    return n > 0 && p[n] == '"';
+    return digits > 0 && p[n] == '"';
 }
 
 static int CompareVersions(const wchar_t *a, const wchar_t *b)
