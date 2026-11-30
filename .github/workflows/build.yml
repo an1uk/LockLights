@@ -56,6 +56,10 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -Arch arm64 -Werror
 
+      - name: Unit tests (update-check parsers)
+        shell: pwsh
+        run: ./tests/run-tests.ps1
+
       - name: Smoke test
         shell: pwsh
         run: |
@@ -143,9 +147,19 @@ jobs:
           fi
 
       - name: Attest build provenance
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: 'dist/*'
+
+      # Also publish the signed provenance as a release file, so it can be
+      # verified offline (gh attestation verify --bundle) and is visible to
+      # tools such as OpenSSF Scorecard.
+      - name: Add provenance to the release files
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: cp "$BUNDLE" "dist/LockLights-$VERSION.intoto.jsonl"
 
       - name: Publish release
         env:
@@ -169,6 +183,9 @@ jobs:
             echo '```'
             echo "gh attestation verify LockLights-$VERSION-setup.exe -R $REPO"
             echo '```'
+            echo
+            echo "The signed provenance is also attached as \`LockLights-$VERSION.intoto.jsonl\` for offline checks:"
+            echo "\`gh attestation verify <file> -R $REPO --bundle LockLights-$VERSION.intoto.jsonl\`"
             echo
             echo "Or compare SHA-256 checksums (PowerShell: \`Get-FileHash <file>\`):"
             echo

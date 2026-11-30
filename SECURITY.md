@@ -23,10 +23,15 @@ Only the latest release is supported.
   gh attestation verify LockLights-<version>-setup.exe -R an1uk/LockLights
   ```
 
-- All GitHub Actions are pinned to exact commits, and the compiler download
-  is pinned by checksum.
+- The signed provenance is also attached to each release as
+  `LockLights-<version>.intoto.jsonl`, for offline verification.
+- All GitHub Actions are pinned to exact commits, the compiler download is
+  pinned by checksum, and the fuzzing image is pinned by digest.
 - The code is scanned by CodeQL, and supply-chain practices are checked by
   OpenSSF Scorecard.
+- The parsers for data LockLights reads from the internet (`src/parse.c`)
+  have unit tests that run on every build, and are fuzzed with
+  ClusterFuzzLite under AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ## What LockLights does with your keyboard
 

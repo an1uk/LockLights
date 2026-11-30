@@ -96,7 +96,8 @@ winget install MartinStorsjo.LLVM-MinGW.UCRT
 powershell -ExecutionPolicy Bypass -File build.ps1 -Arch x64   # or arm64
 ```
 
-More in [docs/design.md](docs/design.md) (how it works) and
+`tests\run-tests.ps1` runs the unit tests. More in
+[docs/design.md](docs/design.md) (how it works) and
 [docs/publishing.md](docs/publishing.md) (releases, Scoop, winget, signing).
 
 ## Support

@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "update.h"
+#include "parse.h"
 #include "app.h"
 #include "resource.h"
 
@@ -131,50 +132,8 @@ done:
     return ok;
 }
 
-/* ---- versions ----------------------------------------------------------- */
-
-/* Pull "1.2.3" out of the release JSON's "tag_name": "v1.2.3". */
-static BOOL ParseTag(const char *json, wchar_t *tag, size_t cch)
-{
-    const char *p = strstr(json, "\"tag_name\"");
-    if (!p) return FALSE;
-    p = strchr(p + 10, ':');
-    if (!p) return FALSE;
-    p = strchr(p, '"');
-    if (!p) return FALSE;
-    p++;
-    if (*p == 'v' || *p == 'V') p++;
-    /* Accept only "N", "N.N" or "N.N.N" (up to 5 digits each). The
-     * version becomes part of a download URL and file name, so nothing
-     * else may get through. */
-    size_t n = 0;
-    int parts = 1, digits = 0;
-    while (p[n] && p[n] != '"' && n + 1 < cch) {
-        if (p[n] >= '0' && p[n] <= '9') {
-            if (++digits > 5) return FALSE;
-        } else if (p[n] == '.' && digits > 0 && parts < 3) {
-            parts++;
-            digits = 0;
-        } else {
-            return FALSE;
-        }
-        tag[n] = (wchar_t)p[n];
-        n++;
-    }
-    tag[n] = 0;
-    return digits > 0 && p[n] == '"';
-}
-
-static int CompareVersions(const wchar_t *a, const wchar_t *b)
-{
-    for (int i = 0; i < 3; i++) {
-        long va = wcstol(a, (wchar_t **)&a, 10), vb = wcstol(b, (wchar_t **)&b, 10);
-        if (va != vb) return va < vb ? -1 : 1;
-        if (*a == L'.') a++;
-        if (*b == L'.') b++;
-    }
-    return 0;
-}
+/* Parsing of everything read from the network lives in parse.c, which is
+ * fuzzed separately (fuzz/, .clusterfuzzlite/). */
 
 static void Finish(int code, BOOL manual)
 {
@@ -189,10 +148,13 @@ static DWORD WINAPI CheckThread(LPVOID param)
     char *json;
     DWORD n;
     if (HttpGet(API_LATEST, &json, &n, MAX_JSON_BYTES)) {
-        wchar_t tag[32];
-        if (ParseTag(json, tag, ARRAYSIZE(tag))) {
-            if (CompareVersions(tag, L"" APP_VERSION) > 0) {
-                StringCchCopyW(g_latest, ARRAYSIZE(g_latest), tag);
+        char tag[32];
+        if (LL_ParseTag(json, tag, sizeof tag)) {
+            if (LL_CompareVersions(tag, APP_VERSION) > 0) {
+                /* tag is digits and dots only, so widening is exact. */
+                size_t i = 0;
+                for (; tag[i] && i + 1 < ARRAYSIZE(g_latest); i++) g_latest[i] = (wchar_t)tag[i];
+                g_latest[i] = 0;
                 code = UPD_AVAILABLE;
             } else {
                 code = UPD_LATEST;
@@ -237,29 +199,6 @@ static BOOL Sha256Hex(const BYTE *data, DWORD len, char hex[65])
     return TRUE;
 }
 
-/* Find "<64 hex>  <name>" in SHA256SUMS.txt. */
-static BOOL FindSum(const char *sums, const char *name, char hex[65])
-{
-    size_t nameLen = strlen(name);
-    for (const char *line = sums; line && *line; ) {
-        const char *end = strchr(line, '\n');
-        size_t len = end ? (size_t)(end - line) : strlen(line);
-        while (len && (line[len - 1] == '\r' || line[len - 1] == ' ')) len--;
-        if (len > 66 && len - 66 == nameLen && memcmp(line + 66, name, nameLen) == 0) {
-            for (int i = 0; i < 64; i++) {
-                char ch = line[i];
-                if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')))
-                    return FALSE;
-                hex[i] = ch;
-            }
-            hex[64] = 0;
-            return TRUE;
-        }
-        line = end ? end + 1 : NULL;
-    }
-    return FALSE;
-}
-
 static DWORD WINAPI DownloadThread(LPVOID param)
 {
     (void)param;
@@ -272,7 +211,7 @@ static DWORD WINAPI DownloadThread(LPVOID param)
     char *sums = NULL, *setup = NULL;
     DWORD sumsLen = 0, setupLen = 0;
     StringCchPrintfW(url, ARRAYSIZE(url), DOWNLOAD_URL L"%s/SHA256SUMS.txt", g_latest);
-    if (!HttpGet(url, &sums, &sumsLen, MAX_SUMS_BYTES) || !FindSum(sums, nameA, expect))
+    if (!HttpGet(url, &sums, &sumsLen, MAX_SUMS_BYTES) || !LL_FindSum(sums, nameA, expect))
         goto done;
     StringCchPrintfW(url, ARRAYSIZE(url), DOWNLOAD_URL L"%s/%s", g_latest, name);
     if (!HttpGet(url, &setup, &setupLen, MAX_SETUP_BYTES) ||
