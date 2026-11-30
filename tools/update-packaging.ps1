@@ -56,6 +56,7 @@ $hash = $sums[$setup].ToUpper()
 $date = (Get-Date).ToString('yyyy-MM-dd')
 
 [IO.File]::WriteAllText("$dir\$id.yaml", @"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
 PackageIdentifier: $id
 PackageVersion: $Version
 DefaultLocale: en-US
@@ -64,6 +65,7 @@ ManifestVersion: 1.9.0
 "@, $utf8)
 
 [IO.File]::WriteAllText("$dir\$id.installer.yaml", @"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 PackageIdentifier: $id
 PackageVersion: $Version
 InstallerType: inno
@@ -86,6 +88,7 @@ ManifestVersion: 1.9.0
 "@, $utf8)
 
 [IO.File]::WriteAllText("$dir\$id.locale.en-US.yaml", @"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
 PackageIdentifier: $id
 PackageVersion: $Version
 PackageLocale: en-US
