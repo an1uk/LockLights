@@ -77,11 +77,14 @@ static void OpenLink(const NMHDR *nh)
         ShellExecuteW(NULL, L"open", nl->item.szUrl, NULL, NULL, SW_SHOWNORMAL);
 }
 
-/* ---- About window -------------------------------------------------------- */
+static void DrawDivider(const DRAWITEMSTRUCT *di);
+
+/* ---- About window --------------------------------------------------------
+ * Styled like Settings: same margins, bold section heading and dividers. */
 
 static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 {
-    static HFONT titleFont;
+    static HFONT titleFont, headingFont;
     static HICON bigIcon;
     INT_PTR ret;
     if (ThemeMessage(d, msg, wp, lp, &ret)) return ret;
@@ -94,6 +97,10 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         SendDlgItemMessageW(d, IDC_ABOUT_ICON, STM_SETICON, (WPARAM)bigIcon, 0);
         titleFont = DeriveFont(d, FW_SEMIBOLD, 150);
         if (titleFont) SendDlgItemMessageW(d, IDC_ABOUT_TITLE, WM_SETFONT, (WPARAM)titleFont, TRUE);
+        /* Same heading style as the Settings sections. */
+        headingFont = DeriveFont(d, FW_SEMIBOLD, 115);
+        if (headingFont) SendDlgItemMessageW(d, IDC_ABOUT_LINKS_HDR, WM_SETFONT, (WPARAM)headingFont, TRUE);
+        SetDlgItemTextW(d, IDC_ABOUT_LINKS_HDR, App_Str(IDS_ABOUT_LINKS));
 
         wchar_t version[64];
         StringCchPrintfW(version, ARRAYSIZE(version), App_Str(IDS_ABOUT_VERSION), L"" APP_VERSION);
@@ -107,6 +114,14 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         Theme_ApplyDialog(d);
         SetForegroundWindow(d);
         return TRUE;
+    }
+    case WM_DRAWITEM: {
+        const DRAWITEMSTRUCT *di = (const DRAWITEMSTRUCT *)lp;
+        if (di->CtlID == IDC_ABOUT_DIV1 || di->CtlID == IDC_ABOUT_DIV2) {
+            DrawDivider(di);
+            return TRUE;
+        }
+        break;
     }
     case WM_NOTIFY: {
         const NMHDR *nh = (const NMHDR *)lp;
@@ -124,7 +139,8 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         }
         break;
     case WM_DESTROY:
-        if (titleFont) { DeleteObject(titleFont); titleFont = NULL; }
+        if (titleFont)   { DeleteObject(titleFont);   titleFont = NULL; }
+        if (headingFont) { DeleteObject(headingFont); headingFont = NULL; }
         if (bigIcon)   { DestroyIcon(bigIcon);    bigIcon = NULL; }
         break;
     }
@@ -328,8 +344,9 @@ static void DrawSwatch(const DRAWITEMSTRUCT *di, COLORREF c)
     }
 }
 
-/* A 1 px vertical line between the columns: soft grey on light, dark grey
- * on dark, the system's own shadow colour in high contrast. */
+/* A 1 px divider line, vertical or horizontal depending on the control's
+ * shape: soft grey on light, dark grey on dark, the system's own shadow
+ * colour in high contrast. Shared by Settings and About. */
 static void DrawDivider(const DRAWITEMSTRUCT *di)
 {
     RECT r = di->rcItem;
@@ -339,7 +356,10 @@ static void DrawDivider(const DRAWITEMSTRUCT *di)
     COLORREF c = App_HighContrast() ? GetSysColor(COLOR_BTNSHADOW)
                : Theme_IsDark()      ? RGB(0x45, 0x45, 0x45) : RGB(0xD0, 0xD0, 0xD0);
     HBRUSH line = CreateSolidBrush(c);
-    RECT l = { (r.left + r.right) / 2, r.top, (r.left + r.right) / 2 + 1, r.bottom };
+    int midX = (r.left + r.right) / 2, midY = (r.top + r.bottom) / 2;
+    RECT l = (r.right - r.left) > (r.bottom - r.top)
+        ? (RECT){ r.left, midY, r.right, midY + 1 }     /* horizontal */
+        : (RECT){ midX, r.top, midX + 1, r.bottom };    /* vertical   */
     FillRect(di->hDC, &l, line);
     DeleteObject(line);
 }
@@ -489,7 +509,8 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_COLOR_OFF:  DrawSwatch(di, g_edit.offColor);  return TRUE;
         case IDC_COLOR_TEXT: DrawSwatch(di, g_edit.textColor); return TRUE;
         case IDC_PREVIEW:    DrawPreview(di);                  return TRUE;
-        case IDC_DIVIDER:    DrawDivider(di);                  return TRUE;
+        case IDC_DIVIDER:
+        case IDC_DIVIDER2:   DrawDivider(di);                  return TRUE;
         }
         break;
     }

@@ -13,6 +13,7 @@ BEGIN
     221 "Indikatorer for tastaturets låsetaster i meddelelsesområdet i Windows.\n\nTip: Hvis ikonerne altid skal være synlige, skal du åbne Windows-indstillinger > Personlige indstillinger > Proceslinje > Andre ikoner i systembakken og slå LockLights til."
     222 "Gratis og open source under MIT-licensen."
     224 "Støt LockLights på Ko-fi"
+    225 "Links"
     230 "Vælg mindst én indikator, der skal vises, ellers ville LockLights ikke have noget ikon at klikke på."
     240 "Flad"
     241 "Tændt"

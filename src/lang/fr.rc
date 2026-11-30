@@ -17,6 +17,7 @@ BEGIN
     221 "Indicateurs des touches de verrouillage du clavier dans la zone de notification de Windows.\n\nAstuce : pour garder les icônes visibles, ouvrez Paramètres Windows > Personnalisation > Barre des tâches > Autres icônes de la barre d'état système et activez LockLights."
     222 "Gratuit et open source sous licence MIT."
     224 "Soutenir LockLights sur Ko-fi"
+    225 "Liens"
     230 "Choisissez au moins un indicateur à afficher, sinon LockLights n'aurait aucune icône sur laquelle cliquer."
     240 "Plat"
     241 "Allumé"

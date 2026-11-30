@@ -2,9 +2,9 @@
 
 #define APP_VER_MAJOR   1
 #define APP_VER_MINOR   4
-#define APP_VER_PATCH   1
+#define APP_VER_PATCH   2
 #ifndef APP_VERSION     /* test builds may override, e.g. to exercise updates */
-#define APP_VERSION     "1.4.1"
+#define APP_VERSION     "1.4.2"
 #endif
 
 #define IDI_APP         1
@@ -49,6 +49,7 @@
 #define IDC_LBL_LANGUAGE 1099
 #define IDC_LANGUAGE     1100
 #define IDC_DIVIDER      1101   /* line between the two columns */
+#define IDC_DIVIDER2     1102   /* line above the buttons */
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -58,6 +59,9 @@
 #define IDC_LINK_GITHUB   1084
 #define IDC_LINK_KOFI     1085
 #define IDC_ABOUT_FOOTER  1086
+#define IDC_ABOUT_LINKS_HDR 1087
+#define IDC_ABOUT_DIV1    1088
+#define IDC_ABOUT_DIV2    1089
 
 #define IDM_SETTINGS        2001
 #define IDM_ABOUT           2002
@@ -84,6 +88,7 @@
 #define IDS_ABOUT_FOOTER    222
 #define IDS_ABOUT_VERSION   223   /* "Version %s" */
 #define IDS_ABOUT_KOFI      224
+#define IDS_ABOUT_LINKS     225
 #define IDS_NEED_ONE        230
 #define IDS_STYLE_BASE      240   /* + STYLE_*: on-style names       */
 #define IDS_OFFSTYLE_BASE   250   /* + OFF_*:   off-style names      */

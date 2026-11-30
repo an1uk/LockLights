@@ -17,6 +17,7 @@ BEGIN
     221 "Anzeigen für die Sperrtasten der Tastatur im Infobereich von Windows.\n\nTipp: Damit die Symbole sichtbar bleiben, öffnen Sie Windows-Einstellungen > Personalisierung > Taskleiste > Andere Symbole im Infobereich und aktivieren Sie LockLights."
     222 "Kostenlos und quelloffen unter der MIT-Lizenz."
     224 "LockLights auf Ko-fi unterstützen"
+    225 "Links"
     230 "Wählen Sie mindestens eine Anzeige aus, sonst hätte LockLights kein Symbol zum Anklicken."
     240 "Flach"
     241 "Leuchtend"

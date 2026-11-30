@@ -13,6 +13,7 @@ BEGIN
     221 "Indikatorer för tangentbordets låstangenter i meddelandefältet i Windows.\n\nTips: om ikonerna alltid ska synas öppnar du Inställningar i Windows > Anpassning > Aktivitetsfält > Andra ikoner i systemfältet och aktiverar LockLights."
     222 "Gratis och öppen källkod under MIT-licensen."
     224 "Stöd LockLights på Ko-fi"
+    225 "Länkar"
     230 "Välj minst en indikator att visa, annars skulle LockLights inte ha någon ikon att klicka på."
     240 "Platt"
     241 "Tänd"

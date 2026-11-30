@@ -24,6 +24,7 @@ BEGIN
     222 "Free and open source under the MIT License."
     223 "Version %s"
     224 "Support LockLights on Ko-fi"
+    225 "Links"
     230 "Choose at least one indicator to show, otherwise LockLights would have no icon to click."
     240 "Flat"
     241 "Lit"

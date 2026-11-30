@@ -111,6 +111,7 @@ BEGIN
     CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 266, 149, 217, 34
 
     /* ---- bottom ---- */
+    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 197, 476, 3
     CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 208, 150, 10
     PUSHBUTTON      "&Reset defaults", IDC_RESET, 266, 205, 70, 14
     DEFPUSHBUTTON   "OK", IDOK, 340, 205, 46, 14
@@ -118,20 +119,28 @@ BEGIN
     PUSHBUTTON      "&Apply", IDC_APPLY, 438, 205, 45, 14
 END
 
-/* ---- about window ------------------------------------------------------- */
-IDD_ABOUT DIALOGEX 0, 0, 260, 156
+/* ---- about window -------------------------------------------------------
+ * Same style as Settings: 7-unit margins, bold section heading, thin
+ * theme-coloured dividers, buttons the same size along the bottom. */
+IDD_ABOUT DIALOGEX 0, 0, 260, 173
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "About LockLights"
 FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
-    CONTROL         "", IDC_ABOUT_ICON, "Static", SS_ICON | SS_REALSIZECONTROL, 12, 12, 22, 22
-    LTEXT           "LockLights", IDC_ABOUT_TITLE, 44, 11, 206, 14
-    LTEXT           "", IDC_ABOUT_VERSION, 44, 26, 206, 9
-    LTEXT           "", IDC_ABOUT_TEXT, 12, 44, 236, 56
-    CONTROL         "", IDC_LINK_GITHUB, "SysLink", WS_TABSTOP, 12, 104, 236, 10
-    CONTROL         "", IDC_LINK_KOFI, "SysLink", WS_TABSTOP, 12, 117, 236, 10
-    LTEXT           "", IDC_ABOUT_FOOTER, 12, 137, 176, 9
-    DEFPUSHBUTTON   "OK", IDOK, 198, 134, 50, 14
+    CONTROL         "", IDC_ABOUT_ICON, "Static", SS_ICON | SS_REALSIZECONTROL, 7, 8, 22, 22
+    LTEXT           "LockLights", IDC_ABOUT_TITLE, 36, 7, 217, 14
+    LTEXT           "", IDC_ABOUT_VERSION, 36, 22, 217, 9
+    CONTROL         "", IDC_ABOUT_DIV1, "Static", SS_OWNERDRAW, 7, 35, 246, 3
+
+    LTEXT           "", IDC_ABOUT_TEXT, 7, 44, 246, 56
+
+    LTEXT           "Links", IDC_ABOUT_LINKS_HDR, 7, 103, 246, 10
+    CONTROL         "", IDC_LINK_GITHUB, "SysLink", WS_TABSTOP, 12, 116, 241, 10
+    CONTROL         "", IDC_LINK_KOFI, "SysLink", WS_TABSTOP, 12, 129, 241, 10
+
+    CONTROL         "", IDC_ABOUT_DIV2, "Static", SS_OWNERDRAW, 7, 144, 246, 3
+    LTEXT           "", IDC_ABOUT_FOOTER, 7, 155, 194, 16
+    DEFPUSHBUTTON   "OK", IDOK, 207, 152, 46, 14
 END
 
 /* ---- translations ------------------------------------------------------- */
