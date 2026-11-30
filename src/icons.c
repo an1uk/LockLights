@@ -9,7 +9,7 @@
  * white on black into a scratch bitmap and its brightness is used as text
  * coverage. Every output pixel is then built by hand from:
  *   - a signed distance to the rounded square (anti-aliased edge, outline
- *     ring, halo or shadow),
+ *     ring, Glow's edge bloom),
  *   - the fill colour (flat, lit LED or unlit LED shading),
  *   - the text coverage blended on top. */
 
@@ -104,16 +104,18 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
 {
     if (size < 8) size = 8;
 
-    /* Glow reserves a margin around the square for the halo or shadow. */
-    const int   margin = kind == KIND_GLOW ? (size >= 24 ? size / 8 : 2) : 0;
-    const int   box    = size - 2 * margin;        /* square's side      */
+    /* The letter is the anchor: every look uses the same full-size square
+     * and the same room for the label, so the letter never changes size
+     * between styles or when a lock toggles. Effects are drawn around the
+     * letter inside the icon rather than taking space from it. */
+    const int   box    = size;                     /* square's side      */
     const float half   = box / 2.0f;
     const float centre = size / 2.0f;
     const float radius = box / 4.0f;
     const float ringW  = size >= 32 ? 2.0f : (size >= 24 ? 1.5f : 1.0f);
+    const float bloomW = size >= 24 ? size / 7.0f : 2.0f; /* Glow's edge band */
 
-    int pad = box >= 24 ? box / 10 : 1;
-    if (kind == KIND_OUTLINE) pad += (int)ceilf(ringW);
+    const int pad   = box >= 24 ? box / 10 : 1;
     const int inner = box - 2 * pad;               /* room for the label */
     const int sw    = size * 3, sh = size * 3;     /* scratch canvas     */
     const int ox    = size / 2, oy = size * 2;     /* baseline origin    */
@@ -189,8 +191,8 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
     case KIND_LIT:
     case KIND_GLOW:
         core = MixRgb(Brighten(bg, 1.30f), WHITE, 0.08f);
-        /* With a halo the rim stays bright so the square melts into the
-         * glow; a dark rim there would read as an outline instead. */
+        /* Glow keeps a bright rim so the edge reads as light, not as a
+         * dark outline. */
         rim  = kind == KIND_GLOW ? Brighten(bg, 1.10f) : MixRgb(bg, BLACK, 0.25f);
         halo = MixRgb(Brighten(bg, 1.45f), WHITE, 0.15f);
         break;
@@ -206,11 +208,6 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
         text = fill;
         break;
     }
-
-    /* Glow on a light taskbar: a soft drop shadow instead of a halo,
-     * because a light halo is invisible against a light background. */
-    const BOOL  shadow  = kind == KIND_GLOW && !dark;
-    const float shadowY = shadow ? margin * 0.5f : 0;
 
     DWORD *px = NULL;
     HBITMAP color = MakeDib(dc, size, size, &px);
@@ -230,6 +227,11 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
                     float t  = Clamp01(sqrtf(nx * nx + ny * ny) / 1.25f);
                     c = MixRgb(core, rim, t * t);
                     if (v < 0.35f) c = MixRgb(c, WHITE, 0.15f * (1 - v / 0.35f));
+                    if (kind == KIND_GLOW && d < 0 && d > -bloomW) {
+                        /* Bloom: light gathers along the inside of the edge. */
+                        float b = 1 + d / bloomW;
+                        c = MixRgb(c, halo, 0.70f * b * b);
+                    }
                 } else if (kind == KIND_UNLIT) {
                     /* Recessed: darker towards the top edge. */
                     c = MixRgb(c, BLACK, (dark ? 0.30f : 0.12f) * Clamp01(1 - v * 1.6f));
@@ -256,17 +258,12 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
                     }
                 }
 
-                /* Halo or shadow underneath the square. */
-                if (kind == KIND_GLOW) {
-                    float dd = shadow
-                        ? RoundedSquareDist(fx, fy - shadowY, centre, half, radius)
-                        : d;
-                    /* Inside the (shifted) shape the falloff is at full
-                     * strength; it is hidden by the square except where
-                     * an offset shadow peeks out below it. */
-                    float g  = 1 - (dd > 0 ? dd : 0) / (margin + 0.5f);
-                    float ga = g > 0 ? (shadow ? 0.30f : 0.9f) * g * g : 0;
-                    a = Over(&c, a, shadow ? BLACK : halo, ga);
+                /* Glow spills softly into the rounded corners, the only
+                 * space outside a full-size square. */
+                if (kind == KIND_GLOW && d > 0) {
+                    float g  = 1 - d / bloomW;
+                    float ga = g > 0 ? (dark ? 0.85f : 0.55f) * g * g : 0;
+                    a = Over(&c, a, halo, ga);
                 }
 
                 unsigned A = (unsigned)(Clamp01(a) * 255 + 0.5f);
@@ -307,9 +304,10 @@ void Icon_CreatePair(const IconPairSpec *p, int size, HICON *on, HICON *off)
     *on  = Render(p->onLabel,  p->onColor,  p->textColor, size, onKind,  p->darkTaskbar, &onH);
     *off = Render(p->offLabel, p->offColor, p->textColor, size, offKind, p->darkTaskbar, &offH);
 
-    /* Same label size: redraw whichever got the bigger font at the
-     * smaller one, so the letter does not jump when the lock toggles. */
-    if (p->matchSize && onH > 0 && offH > 0 && onH != offH) {
+    /* Same label size: if the labels' widths gave different fits, redraw
+     * the bigger one at the smaller height so the letter does not change
+     * size when the lock toggles. */
+    if (onH > 0 && offH > 0 && onH != offH) {
         if (onH > offH) {
             if (*on) DestroyIcon(*on);
             *on = Render(p->onLabel, p->onColor, p->textColor, size, onKind, p->darkTaskbar, &offH);

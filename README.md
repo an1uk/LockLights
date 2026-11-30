@@ -59,18 +59,17 @@ an icon. You can:
   - **Lit**: shaded like a lit LED, with a bright centre and a deeper rim
     (the default)
   - **Flat**: a solid square
-  - **Glow**: lit, with a soft halo around a slightly smaller square.
-    On a light taskbar it uses a soft shadow instead, because a light
-    halo would be invisible.
+  - **Glow**: lit, with light gathering along the edge and spilling softly
+    into the rounded corners
 - choose an **Off style**:
   - **Unlit**: a dim, recessed LED with a muted label (the default)
   - **Outline**: a hollow square and label, the clearest "inactive" look
   - **Flat**: a solid grey square
-- **Keep the label the same size when on and off** (on by default). Glow
-  and Outline need a little room for their effect, which shrinks the
-  letter. With this option the other icon of the pair uses the same
-  smaller letter, so the label does not change size when a lock toggles.
 - turn **Start with Windows** on or off
+
+The label is always drawn at the same, largest size in every style, on
+and off, so it never changes size when a lock toggles. The effects are
+drawn around the letter rather than taking room from it.
 
 LockLights follows the Windows taskbar theme (light or dark): Unlit,
 Outline and Glow adjust their shades so they suit the taskbar, and they

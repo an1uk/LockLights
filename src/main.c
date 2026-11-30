@@ -89,7 +89,7 @@ static void BuildIcons(void)
         IconPairSpec spec = {
             g_settings.lock[i].on, g_settings.lock[i].off,
             g_settings.onColor, g_settings.offColor, g_settings.textColor,
-            g_settings.style, g_settings.offStyle, g_dark, g_settings.matchSize
+            g_settings.style, g_settings.offStyle, g_dark
         };
         Icon_CreatePair(&spec, g_iconSize, &g_icons[i][1], &g_icons[i][0]);
     }

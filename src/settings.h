@@ -16,9 +16,7 @@ typedef struct {
     COLORREF offColor;
     COLORREF textColor;
     int      style;      /* STYLE_* look of the "on" icons  */
-    int      offStyle;   /* OFF_* look of the "off" icons   */
-    BOOL     matchSize;  /* same label size on and off      */
-    LockCfg  lock[LOCK_COUNT];
+    int      offStyle;   /* OFF_* look of the "off" icons   */    LockCfg  lock[LOCK_COUNT];
 } Settings;
 
 #define DEFAULT_ON_COLOR   RGB(0x2E, 0xA0, 0x43)

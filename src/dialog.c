@@ -32,9 +32,7 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
             SendMessageW(offCombo, CB_ADDSTRING, 0, (LPARAM)OFF_NAMES[k]);
     }
     SendMessageW(onCombo,  CB_SETCURSEL, (WPARAM)s->style, 0);
-    SendMessageW(offCombo, CB_SETCURSEL, (WPARAM)s->offStyle, 0);
-    CheckDlgButton(d, IDC_MATCHSIZE, s->matchSize ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(d, IDC_AUTOSTART, autostart ? BST_CHECKED : BST_UNCHECKED);
+    SendMessageW(offCombo, CB_SETCURSEL, (WPARAM)s->offStyle, 0);    CheckDlgButton(d, IDC_AUTOSTART, autostart ? BST_CHECKED : BST_UNCHECKED);
     g_loading = FALSE;
     InvalidateRect(GetDlgItem(d, IDC_COLOR_ON), NULL, TRUE);
     InvalidateRect(GetDlgItem(d, IDC_COLOR_OFF), NULL, TRUE);
@@ -53,9 +51,7 @@ static void ReadControls(HWND d)
     LRESULT sel = SendDlgItemMessageW(d, IDC_STYLE, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < STYLE_COUNT) g_edit.style = (int)sel;
     sel = SendDlgItemMessageW(d, IDC_OFFSTYLE, CB_GETCURSEL, 0, 0);
-    if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;
-    g_edit.matchSize = IsDlgButtonChecked(d, IDC_MATCHSIZE) == BST_CHECKED;
-}
+    if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;}
 
 static BOOL Apply(HWND d)
 {
@@ -124,7 +120,7 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
             g_edit.lock[i].on[0]  ? g_edit.lock[i].on  : LOCKS[i].defOn,
             g_edit.lock[i].off[0] ? g_edit.lock[i].off : LOCKS[i].defOff,
             g_edit.onColor, g_edit.offColor, g_edit.textColor,
-            g_edit.style, g_edit.offStyle, dark, g_edit.matchSize
+            g_edit.style, g_edit.offStyle, dark
         };
         HICON pair[2];
         Icon_CreatePair(&spec, s, &pair[0], &pair[1]);
@@ -182,8 +178,7 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (g_loading) break;
         if ((id >= IDC_SHOW_BASE && id < IDC_SHOW_BASE + LOCK_COUNT && code == BN_CLICKED) ||
             (id >= IDC_ON_BASE && id < IDC_OFF_BASE + LOCK_COUNT && code == EN_CHANGE) ||
-            ((id == IDC_STYLE || id == IDC_OFFSTYLE) && code == CBN_SELCHANGE) ||
-            (id == IDC_MATCHSIZE && code == BN_CLICKED)) {
+            ((id == IDC_STYLE || id == IDC_OFFSTYLE) && code == CBN_SELCHANGE)) {
             ReadControls(d);
             InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
             return TRUE;
