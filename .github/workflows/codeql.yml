@@ -1,6 +1,9 @@
 name: codeql
 
 # Static security analysis of the C source, on every change and weekly.
+# CodeQL watches a real compile (MSVC, which it can trace) so it sees the
+# Windows headers and every type; analysis without a build misreads Win32
+# code and reports false positives.
 
 on:
   push:
@@ -27,8 +30,16 @@ jobs:
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: c-cpp
-          build-mode: none
+          build-mode: manual
           queries: security-and-quality
+
+      - name: Compile with MSVC (for analysis only)
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          mkdir build\codeql
+          cl /nologo /c /std:c11 /W3 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /Fobuild\codeql\ src\*.c
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
