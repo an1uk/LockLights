@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes to LockLights. Versions follow
+[Semantic Versioning](https://semver.org). Downloads, checksums and build
+provenance for each version are on the
+[releases page](https://github.com/an1uk/LockLights/releases).
+
+## 1.4.4
+
+- The parsers for update-check data (release tag, version numbers,
+  checksum file) moved to portable code with unit tests, and are now
+  continuously fuzzed. Version parsing is stricter and overflow-safe.
+- Each release now includes its signed build provenance as a file
+  (`.intoto.jsonl`) for offline verification.
+
+## 1.4.3
+
+- Ko-fi support link updated in the About window.
+
+## 1.4.2
+
+- The About window is restyled to match Settings, with a "Links" section
+  and dividers. Settings gains a divider above its buttons.
+
+## 1.4.1
+
+- Clearer spacing between the labels in Settings > Appearance.
+
+## 1.4.0
+
+- Settings has a more compact two-column layout with a divider.
+- The installer is available in 19 languages, chosen from Windows.
+- Automatic language now follows Windows' preferred-languages list.
+
+## 1.3.0
+
+- 22 languages, with a Language option in Settings.
+- The Settings preview shows the icons on both light and dark taskbars.
+- Portable mode keeps non-English labels intact.
+
+## 1.2.0
+
+- Settings and About follow Windows' light/dark mode and high-contrast
+  themes.
+- New About window with links to GitHub and Ko-fi.
+- Optional update checks (at most weekly) with one-click, checksum-verified
+  installs.
+- Click-to-toggle is now off by default.
+
+## 1.1.0
+
+- Link to Windows' Toggle Keys setting (a sound when a lock key is
+  pressed).
+
+## 1.0.0
+
+- First release: tray indicators for Caps, Num and Scroll Lock, Insert and
+  Kana; Lit, Glow, Flat, Unlit and Outline looks; click-to-toggle, hide when
+  off, combined icon and on-screen pop-up options; follows the taskbar
+  theme and accent colour; x64 and ARM64 builds; installer and portable
+  downloads.

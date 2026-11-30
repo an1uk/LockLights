@@ -169,6 +169,8 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           {
+            echo "What's new: see [CHANGELOG.md](https://github.com/$REPO/blob/v$VERSION/CHANGELOG.md)."
+            echo
             echo "## Download"
             echo
             echo "- **LockLights-$VERSION-setup.exe**: installer for x64 and ARM64 PCs (no administrator rights needed)"

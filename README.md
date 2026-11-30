@@ -83,6 +83,13 @@ The translations are machine-made, so corrections are very welcome. Each
 language is one small file in [src/lang](src/lang), with instructions at the
 top of [en.rc](src/lang/en.rc).
 
+## Feedback and contributing
+
+Report bugs or ask for features in
+[GitHub Issues](https://github.com/an1uk/LockLights/issues); see
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute and
+[CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
 ## Limitations
 
 - **Fn Lock** is handled inside the keyboard and is invisible to Windows.
