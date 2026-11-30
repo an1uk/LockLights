@@ -78,4 +78,8 @@ BEGIN
     340 "Au centre"
     341 "Aux deux tiers"
     342 "Afficher les indicateurs dans la &barre des tâches (expérimental)"
+    105 "Maj"
+    106 "Num"
+    107 "Défil"
+    108 "Inser"
 END

@@ -79,4 +79,7 @@ BEGIN
     340 "Centro"
     341 "A dos tercios desde arriba"
     342 "Mostrar indicadores en la &barra de tareas (experimental)"
+    105 "Mayús"
+    106 "Num"
+    107 "Despl"
 END

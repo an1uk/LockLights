@@ -84,6 +84,7 @@
  * Strings are grouped in blocks of 16 by id; keep ids stable so existing
  * translations stay valid. */
 #define IDS_LOCK_BASE       100   /* + lock index: lock names        */
+#define IDS_LOCK_SHORT_BASE 105   /* + lock index: short names ("Caps") for the taskbar band */
 #define IDS_ON              200
 #define IDS_OFF             201
 #define IDS_TIP_FMT         202   /* "%s: %s"  (lock name, on/off)    */

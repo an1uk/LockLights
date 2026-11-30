@@ -77,7 +77,7 @@ static int TextWidth(HDC dc, const wchar_t *s)
 
 static void LineText(wchar_t *buf, size_t cch, int i, BOOL on)
 {
-    StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_Name(i), App_Str(on ? IDS_ON : IDS_OFF));
+    StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_ShortName(i), App_Str(on ? IDS_ON : IDS_OFF));
 }
 
 /* Size everything for `mode`; returns the band's width. Text widths use the
@@ -95,7 +95,7 @@ static int Measure(Layout *L, HDC dc, int mode)
     for (int k = 0; k < L->n; k++) {
         int i = L->lock[k], tw = 0;
         if (mode == MODE_TWO_LINES) {
-            tw = max(TextWidth(dc, Locks_Name(i)),
+            tw = max(TextWidth(dc, Locks_ShortName(i)),
                      max(TextWidth(dc, App_Str(IDS_ON)), TextWidth(dc, App_Str(IDS_OFF))));
         } else if (mode == MODE_ONE_LINE) {
             wchar_t a[64], b[64];
@@ -163,7 +163,7 @@ static void Paint(const Layout *L, int w, int h)
                 int top = (h - 2 * lineH) / 2;
                 SetTextColor(dc, RGB(255, 255, 255));
                 RECT r1 = { x, top, x + L->textW[k], top + lineH };
-                DrawTextW(dc, Locks_Name(i), -1, &r1, DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | flags);
+                DrawTextW(dc, Locks_ShortName(i), -1, &r1, DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | flags);
                 SetTextColor(dc, RGB(0xB8, 0xB8, 0xB8));
                 RECT r2 = { x, top + lineH, x + L->textW[k], top + 2 * lineH };
                 DrawTextW(dc, App_Str(g_state[i] ? IDS_ON : IDS_OFF), -1, &r2,

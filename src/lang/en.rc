@@ -86,4 +86,9 @@ BEGIN
     340 "Centre"
     341 "Two thirds down"
     342 "Show indicators on the &taskbar (experimental)"
+    105 "Caps"
+    106 "Num"
+    107 "Scroll"
+    108 "Insert"
+    109 "Kana"
 END

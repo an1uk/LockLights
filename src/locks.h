@@ -17,6 +17,10 @@ extern const LockDef LOCKS[LOCK_COUNT];
 /* Display name of lock i (from the string table, so it can be translated). */
 const wchar_t *Locks_Name(int i);
 
+/* Short name ("Caps", "Num"), where space is tight and the indicator
+ * beside it already says it's a lock. */
+const wchar_t *Locks_ShortName(int i);
+
 /* TRUE if vk is one of the tracked lock keys. */
 BOOL Locks_IsTracked(UINT vk);
 

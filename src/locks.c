@@ -17,6 +17,11 @@ const wchar_t *Locks_Name(int i)
     return App_Str(IDS_LOCK_BASE + (UINT)i);
 }
 
+const wchar_t *Locks_ShortName(int i)
+{
+    return App_Str(IDS_LOCK_SHORT_BASE + (UINT)i);
+}
+
 BOOL Locks_IsTracked(UINT vk)
 {
     for (int i = 0; i < LOCK_COUNT; i++)

@@ -17,11 +17,12 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
     private const string WindowClass = "LockLightsWnd";
     private const string ChangedEvent = @"Local\LockLights.Changed";
 
+    // Short names: the dot beside each already says it's a lock.
     private static readonly (string Key, string Name, int Vk, bool DefShow)[] Locks =
     [
-        ("Caps", "Caps Lock", 0x14, true),
-        ("Num", "Num Lock", 0x90, true),
-        ("Scroll", "Scroll Lock", 0x91, false),
+        ("Caps", "Caps", 0x14, true),
+        ("Num", "Num", 0x90, true),
+        ("Scroll", "Scroll", 0x91, false),
         ("Insert", "Insert", 0x2D, false),
         ("Kana", "Kana", 0x15, false),
     ];

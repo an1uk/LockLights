@@ -78,4 +78,8 @@ BEGIN
     340 "Mitte"
     341 "Zwei Drittel von oben"
     342 "Anzeigen in der &Taskleiste zeigen (experimentell)"
+    105 "Feststell"
+    106 "Num"
+    107 "Rollen"
+    108 "Einfg"
 END

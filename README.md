@@ -64,7 +64,7 @@ on LockLights, or drag the icons out of the **^** menu.
 ## Indicators on the taskbar (experimental)
 
 **Settings > Behaviour > Show indicators on the taskbar** draws the
-indicators with words ("Caps Lock On") on the taskbar itself, just left of
+indicators with words ("Caps On") on the taskbar itself, just left of
 the notification area. While it's showing, the tray holds a single
 LockLights icon for Settings and the menu (right-clicking the indicators
 works too).
@@ -81,7 +81,7 @@ works too).
 
 If you use the [PowerToys](https://learn.microsoft.com/windows/powertoys/install)
 Command Palette Dock, the installer can also add a **LockLights band** to it:
-wide "Caps Lock On" style indicators that you can click to toggle. Tick
+wide "Caps / On" style indicators that you can click to toggle. Tick
 **Add LockLights to the PowerToys Command Palette Dock** when installing
 (it's off by default), then add the band in Command Palette's
 **Settings > Dock**.
