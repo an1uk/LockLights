@@ -33,9 +33,14 @@ WizardStyle=modern
 ; Close a running copy when upgrading, and start it again afterwards.
 CloseApplications=yes
 RestartApplications=yes
+; Pick the installer's language from Windows; ask only if there's no match.
+ShowLanguageDialog=auto
+LanguageDetectionMethod=uilanguage
+
+#include "messages.iss"
 
 [Tasks]
-Name: "autostart"; Description: "Start LockLights automatically when I sign in to Windows"
+Name: "autostart"; Description: "{cm:AutoStart}"
 
 [Files]
 Source: "..\build\x64\LockLights.exe";   DestDir: "{app}"; Check: not IsArm64; Flags: ignoreversion
@@ -51,7 +56,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
     ValueName: "LockLights"; ValueData: """{app}\LockLights.exe"""; Tasks: autostart
 
 [Run]
-Filename: "{app}\LockLights.exe"; Description: "Start LockLights now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LockLights.exe"; Description: "{cm:LaunchProgram,LockLights}"; Flags: nowait postinstall skipifsilent
 ; Silent installs are how LockLights updates itself: start it again afterwards.
 ; --startup does nothing if a copy is already running.
 Filename: "{app}\LockLights.exe"; Parameters: "--startup"; Flags: nowait; Check: WizardSilent

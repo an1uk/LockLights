@@ -42,73 +42,78 @@ END
  * captions here are placeholders. Sections use bold headings rather than
  * group boxes: a group box's caption can't be recoloured in dark mode.
  * Controls are sized with room for longer translations. */
-IDD_SETTINGS DIALOGEX 0, 0, 320, 362
+IDD_SETTINGS DIALOGEX 0, 0, 490, 226
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "LockLights Settings"
 FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
-    LTEXT           "Indicators", IDC_HDR_BASE + 0, 7, 6, 306, 10
-    LTEXT           "Show", IDC_LBL_SHOW, 12, 20, 100, 16
-    LTEXT           "Label when on", IDC_LBL_ONLABEL, 118, 20, 56, 16
-    LTEXT           "Label when off", IDC_LBL_OFFLABEL, 178, 20, 56, 16
-    LTEXT           "Hide when off", IDC_LBL_HIDE, 238, 20, 76, 16
+    /* ---- left column: what to show and how it looks ---- */
+    LTEXT           "Indicators", IDC_HDR_BASE + 0, 7, 6, 240, 10
+    LTEXT           "Show", IDC_LBL_SHOW, 12, 20, 92, 16
+    LTEXT           "Label when on", IDC_LBL_ONLABEL, 106, 20, 44, 16
+    LTEXT           "Label when off", IDC_LBL_OFFLABEL, 152, 20, 44, 16
+    LTEXT           "Hide when off", IDC_LBL_HIDE, 198, 20, 50, 16
 
-    AUTOCHECKBOX    "", 1000, 12, 39, 104, 10
-    EDITTEXT        1010, 118, 38, 50, 12, ES_AUTOHSCROLL
-    EDITTEXT        1020, 178, 38, 50, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1050, 262, 39, 12, 10
-    AUTOCHECKBOX    "", 1001, 12, 53, 104, 10
-    EDITTEXT        1011, 118, 52, 50, 12, ES_AUTOHSCROLL
-    EDITTEXT        1021, 178, 52, 50, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1051, 262, 53, 12, 10
-    AUTOCHECKBOX    "", 1002, 12, 67, 104, 10
-    EDITTEXT        1012, 118, 66, 50, 12, ES_AUTOHSCROLL
-    EDITTEXT        1022, 178, 66, 50, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1052, 262, 67, 12, 10
-    AUTOCHECKBOX    "", 1003, 12, 81, 104, 10
-    EDITTEXT        1013, 118, 80, 50, 12, ES_AUTOHSCROLL
-    EDITTEXT        1023, 178, 80, 50, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1053, 262, 81, 12, 10
-    AUTOCHECKBOX    "", 1004, 12, 95, 104, 10
-    EDITTEXT        1014, 118, 94, 50, 12, ES_AUTOHSCROLL
-    EDITTEXT        1024, 178, 94, 50, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1054, 262, 95, 12, 10
+    AUTOCHECKBOX    "", 1000, 12, 39, 92, 10
+    EDITTEXT        1010, 106, 38, 42, 12, ES_AUTOHSCROLL
+    EDITTEXT        1020, 152, 38, 42, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1050, 216, 39, 12, 10
+    AUTOCHECKBOX    "", 1001, 12, 53, 92, 10
+    EDITTEXT        1011, 106, 52, 42, 12, ES_AUTOHSCROLL
+    EDITTEXT        1021, 152, 52, 42, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1051, 216, 53, 12, 10
+    AUTOCHECKBOX    "", 1002, 12, 67, 92, 10
+    EDITTEXT        1012, 106, 66, 42, 12, ES_AUTOHSCROLL
+    EDITTEXT        1022, 152, 66, 42, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1052, 216, 67, 12, 10
+    AUTOCHECKBOX    "", 1003, 12, 81, 92, 10
+    EDITTEXT        1013, 106, 80, 42, 12, ES_AUTOHSCROLL
+    EDITTEXT        1023, 152, 80, 42, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1053, 216, 81, 12, 10
+    AUTOCHECKBOX    "", 1004, 12, 95, 92, 10
+    EDITTEXT        1014, 106, 94, 42, 12, ES_AUTOHSCROLL
+    EDITTEXT        1024, 152, 94, 42, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1054, 216, 95, 12, 10
 
-    LTEXT           "Appearance", IDC_HDR_BASE + 1, 7, 113, 306, 10
-    LTEXT           "On:", IDC_LBL_ON, 12, 129, 36, 8
-    PUSHBUTTON      "", IDC_COLOR_ON, 50, 126, 36, 14, BS_OWNERDRAW
-    LTEXT           "Off:", IDC_LBL_OFF, 92, 129, 36, 8
-    PUSHBUTTON      "", IDC_COLOR_OFF, 130, 126, 36, 14, BS_OWNERDRAW
-    LTEXT           "Text:", IDC_LBL_TEXT, 172, 129, 34, 8
-    PUSHBUTTON      "", IDC_COLOR_TEXT, 208, 126, 36, 14, BS_OWNERDRAW
-    PUSHBUTTON      "&Presets...", IDC_PRESETS, 252, 126, 61, 14
-    LTEXT           "On style:", IDC_LBL_ONSTYLE, 12, 148, 60, 8
-    COMBOBOX        IDC_STYLE, 74, 146, 72, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Off style:", IDC_LBL_OFFSTYLE, 154, 148, 62, 8
-    COMBOBOX        IDC_OFFSTYLE, 218, 146, 72, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Appearance", IDC_HDR_BASE + 1, 7, 114, 160, 10
+    PUSHBUTTON      "&Presets...", IDC_PRESETS, 176, 111, 70, 13
+    LTEXT           "On:", IDC_LBL_ON, 12, 131, 36, 8
+    PUSHBUTTON      "", IDC_COLOR_ON, 50, 128, 28, 14, BS_OWNERDRAW
+    LTEXT           "Off:", IDC_LBL_OFF, 84, 131, 36, 8
+    PUSHBUTTON      "", IDC_COLOR_OFF, 122, 128, 28, 14, BS_OWNERDRAW
+    LTEXT           "Text:", IDC_LBL_TEXT, 156, 131, 36, 8
+    PUSHBUTTON      "", IDC_COLOR_TEXT, 194, 128, 28, 14, BS_OWNERDRAW
+    LTEXT           "On style:", IDC_LBL_ONSTYLE, 12, 150, 50, 8
+    COMBOBOX        IDC_STYLE, 64, 148, 62, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Off style:", IDC_LBL_OFFSTYLE, 132, 150, 50, 8
+    COMBOBOX        IDC_OFFSTYLE, 184, 148, 62, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Language:", IDC_LBL_LANGUAGE, 12, 168, 50, 8
+    COMBOBOX        IDC_LANGUAGE, 64, 166, 182, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    LTEXT           "Behaviour", IDC_HDR_BASE + 2, 7, 167, 306, 10
-    AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 12, 180, 301, 10
-    AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 12, 193, 301, 10
-    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 12, 206, 301, 10
-    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 12, 219, 301, 10
-    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 12, 232, 301, 10
+    /* Divider between the columns (drawn in a theme-aware colour). */
+    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 252, 8, 3, 188
+
+    /* ---- right column: behaviour and preview ----
+     * Checkboxes may wrap to two lines in longer translations. */
+    LTEXT           "Behaviour", IDC_HDR_BASE + 2, 261, 6, 222, 10
+    AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 266, 19, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 266, 37, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 266, 55, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 266, 73, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 266, 91, 217, 18, BS_MULTILINE
     /* SysLink: opens Windows' Toggle Keys setting (a sound for Caps/Num/Scroll Lock) */
-    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 12, 246, 301, 10
-    LTEXT           "Language:", IDC_LBL_LANGUAGE, 12, 263, 54, 8
-    COMBOBOX        IDC_LANGUAGE, 68, 261, 140, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 266, 112, 217, 18
 
-    LTEXT           "Preview", IDC_HDR_BASE + 3, 7, 281, 306, 10
-    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 12, 294, 301, 32
+    LTEXT           "Preview", IDC_HDR_BASE + 3, 261, 136, 222, 10
+    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 266, 149, 217, 34
 
-    /* SysLink */
-    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 331, 150, 10
-
-    PUSHBUTTON      "&Reset defaults", IDC_RESET, 7, 344, 80, 14
-    DEFPUSHBUTTON   "OK", IDOK, 155, 344, 50, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 209, 344, 50, 14
-    PUSHBUTTON      "&Apply", IDC_APPLY, 263, 344, 50, 14
+    /* ---- bottom ---- */
+    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 208, 150, 10
+    PUSHBUTTON      "&Reset defaults", IDC_RESET, 266, 205, 70, 14
+    DEFPUSHBUTTON   "OK", IDOK, 340, 205, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 389, 205, 46, 14
+    PUSHBUTTON      "&Apply", IDC_APPLY, 438, 205, 45, 14
 END
 
 /* ---- about window ------------------------------------------------------- */

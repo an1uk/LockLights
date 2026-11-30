@@ -23,7 +23,8 @@ without lock lights.
 - **Optional pop-up** ("Caps Lock On") when a lock changes
 - **Follows Windows**: light/dark mode, accent-coloured taskbar,
   high-contrast themes and display scaling
-- **22 languages**, picked automatically or chosen in Settings
+- **22 languages**, picked automatically from your Windows language list,
+  or chosen in Settings
 - **Updates**: checks at most weekly (optional); one click installs a
   verified update
 - **Light**: ~180 KB single exe, ~2 MB of memory, **0% CPU when idle**
@@ -33,8 +34,9 @@ without lock lights.
 
 Download from the [latest release](https://github.com/an1uk/LockLights/releases/latest):
 
-- **`LockLights-<version>-setup.exe`**: installer for x64 and ARM64. It
-  needs no admin rights and can start LockLights with Windows.
+- **`LockLights-<version>-setup.exe`**: installer for x64 and ARM64, in 19
+  languages picked from Windows. It needs no admin rights and can start
+  LockLights with Windows.
 - **`LockLights-<version>-portable-<x64|arm64>.zip`**: just the exe.
   Settings go next to it if you create an empty `LockLights.ini` there.
 

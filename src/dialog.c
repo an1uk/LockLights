@@ -328,6 +328,22 @@ static void DrawSwatch(const DRAWITEMSTRUCT *di, COLORREF c)
     }
 }
 
+/* A 1 px vertical line between the columns: soft grey on light, dark grey
+ * on dark, the system's own shadow colour in high contrast. */
+static void DrawDivider(const DRAWITEMSTRUCT *di)
+{
+    RECT r = di->rcItem;
+    HBRUSH bg = CreateSolidBrush(Theme_Background());
+    FillRect(di->hDC, &r, bg);
+    DeleteObject(bg);
+    COLORREF c = App_HighContrast() ? GetSysColor(COLOR_BTNSHADOW)
+               : Theme_IsDark()      ? RGB(0x45, 0x45, 0x45) : RGB(0xD0, 0xD0, 0xD0);
+    HBRUSH line = CreateSolidBrush(c);
+    RECT l = { (r.left + r.right) / 2, r.top, (r.left + r.right) / 2 + 1, r.bottom };
+    FillRect(di->hDC, &l, line);
+    DeleteObject(line);
+}
+
 static void DrawIconAt(HDC dc, HICON ic, int *x, int y, int s, int gap)
 {
     if (ic) {
@@ -473,6 +489,7 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_COLOR_OFF:  DrawSwatch(di, g_edit.offColor);  return TRUE;
         case IDC_COLOR_TEXT: DrawSwatch(di, g_edit.textColor); return TRUE;
         case IDC_PREVIEW:    DrawPreview(di);                  return TRUE;
+        case IDC_DIVIDER:    DrawDivider(di);                  return TRUE;
         }
         break;
     }

@@ -149,7 +149,9 @@ static LRESULT DrawCheckbox(const NMCUSTOMDRAW *cd)
         HGDIOBJ of = SelectObject(dc, (HFONT)SendMessageW(h, WM_GETFONT, 0, 0));
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, disabled ? DARK_DIM : DARK_TEXT);
-        UINT fmt = DT_SINGLELINE | DT_LEFT | DT_NOCLIP;
+        /* BS_MULTILINE checkboxes wrap, like their light-mode versions. */
+        BOOL multi = (GetWindowLongW(h, GWL_STYLE) & BS_MULTILINE) != 0;
+        UINT fmt = DT_LEFT | DT_NOCLIP | (multi ? DT_WORDBREAK : DT_SINGLELINE);
         if (SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL) fmt |= DT_HIDEPREFIX;
         RECT tr = rc;
         tr.left = gr.right + gs.cx / 3 + 1;

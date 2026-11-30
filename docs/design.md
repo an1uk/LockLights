@@ -114,9 +114,18 @@ hardware-only and invisible to Windows).
   per-language `STRINGTABLE`s in `src/lang/<code>.rc`, compiled as UTF-8
   (`windres -c 65001`). `App_Str` looks up the chosen language's block
   directly with `FindResourceEx`, falls back to English for anything a
-  translation leaves out, and caches the result. "Automatic" maps Windows'
-  display language onto the available translations (Chinese picks
-  Simplified or Traditional by region). The strings add about 80 KB to the
+  translation leaves out, and caches the result. "Automatic" walks the
+  user's preferred UI languages (`GetUserPreferredUILanguages`) and takes
+  the first we have, matching by exact language and then by primary
+  language (Chinese picks Simplified or Traditional by region). The
+  installer uses Inno Setup's own translations (19 languages, the rest in
+  English) with LockLights' few installer strings in
+  `installer/messages.iss`.
+- **Settings layout**: two columns: what to show and how it looks on the
+  left, behaviour and the preview on the right, separated by a 1 px
+  theme-coloured divider. Behaviour checkboxes are `BS_MULTILINE` so long
+  translations wrap instead of clipping, and the dark-mode checkbox drawing
+  wraps them too. The strings add about 80 KB to the
   exe but no memory, since only the chosen language's pages are read.
   Changing the language takes effect immediately, including in the open
   Settings window.

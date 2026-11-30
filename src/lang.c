@@ -33,13 +33,12 @@ const int LANG_COUNT = (int)(sizeof LANGS / sizeof LANGS[0]);
 
 static LANGID g_lang = LANG_EN;
 
-/* Windows' display language mapped onto our translations. */
-static LANGID FromWindows(void)
+/* Our translation for a Windows language, or 0 if there is none. */
+static LANGID Match(LANGID want)
 {
-    LANGID ui = GetUserDefaultUILanguage();
     for (int i = 0; i < LANG_COUNT; i++)
-        if (LANGS[i].id == ui) return ui;
-    WORD primary = PRIMARYLANGID(ui), sub = SUBLANGID(ui);
+        if (LANGS[i].id == want) return want;
+    WORD primary = PRIMARYLANGID(want), sub = SUBLANGID(want);
     if (primary == LANG_CHINESE) {
         /* Taiwan, Hong Kong and Macau use Traditional characters. */
         BOOL traditional = sub == SUBLANG_CHINESE_TRADITIONAL || sub == SUBLANG_CHINESE_HONGKONG ||
@@ -48,7 +47,30 @@ static LANGID FromWindows(void)
     }
     for (int i = 0; i < LANG_COUNT; i++)
         if (PRIMARYLANGID(LANGS[i].id) == primary) return LANGS[i].id;
-    return LANG_EN;
+    return 0;
+}
+
+/* Windows' languages mapped onto our translations: the first language in
+ * the user's preferred list (Settings > Time & language) that we have,
+ * so e.g. Catalan then Spanish gives Spanish rather than English. */
+static LANGID FromWindows(void)
+{
+    ULONG count = 0, len = 0;
+    if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, NULL, &len) && len) {
+        wchar_t *names = HeapAlloc(GetProcessHeap(), 0, len * sizeof(wchar_t));
+        if (names && GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, names, &len)) {
+            for (const wchar_t *p = names; *p; p += lstrlenW(p) + 1) {
+                LANGID id = Match(LANGIDFROMLCID(LocaleNameToLCID(p, 0)));
+                if (id) {
+                    HeapFree(GetProcessHeap(), 0, names);
+                    return id;
+                }
+            }
+        }
+        if (names) HeapFree(GetProcessHeap(), 0, names);
+    }
+    LANGID id = Match(GetUserDefaultUILanguage());
+    return id ? id : LANG_EN;
 }
 
 void Lang_Set(const wchar_t *code)
