@@ -43,9 +43,11 @@ int wmain(int argc, wchar_t **argv)
                               L"Off: Flat", L"Off: Unlit", L"Off: Outline" };
     const COLORREF bars[]  = { RGB(0x20, 0x20, 0x20), RGB(0xEE, 0xEE, 0xEE) };
     const wchar_t *names[] = { L"Dark taskbar", L"Light taskbar" };
-    const int sizes[] = { 16, 32 }, zooms[] = { 6, 3 }; /* same on-screen size */
-    const int rowH = 16 * 6 + 40;
-    const int W = LEFT + 6 * CELL + 20, H = TOP + 4 * rowH + 20;
+    /* One icon size (32 px, as at 200% scaling), magnified 3x. */
+    enum { SIZES = 1 };
+    const int sizes[SIZES] = { 32 }, zooms[SIZES] = { 3 };
+    const int rowH = 32 * 3 + 40;
+    const int W = LEFT + 6 * CELL + 20, H = TOP + 2 * SIZES * rowH + 20;
 
     HDC dc  = CreateCompatibleDC(NULL);
     HDC cdc = CreateCompatibleDC(NULL);
@@ -64,8 +66,8 @@ int wmain(int argc, wchar_t **argv)
 
     int drawn = 0;
     for (int b = 0; b < 2; b++) {
-        for (int si = 0; si < 2; si++) {
-            int y0 = TOP + (b * 2 + si) * rowH;
+        for (int si = 0; si < SIZES; si++) {
+            int y0 = TOP + (b * SIZES + si) * rowH;
             RECT band = { 0, y0, W, y0 + rowH - 8 };
             HBRUSH br = CreateSolidBrush(bars[b]);
             FillRect(cdc, &band, br);
@@ -89,7 +91,8 @@ int wmain(int argc, wchar_t **argv)
         }
     }
     GdiFlush();
-    if (drawn != 24) { fwprintf(stderr, L"only %d of 24 icons rendered\n", drawn); return 1; }
+    const int expected = 2 * SIZES * 6; /* 2 taskbars x sizes x 6 looks */
+    if (drawn != expected) { fwprintf(stderr, L"only %d of %d icons rendered\n", drawn, expected); return 1; }
 
     const wchar_t *out = argc > 1 ? argv[1] : L"looks.bmp";
     FILE *f = _wfopen(out, L"wb");

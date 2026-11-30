@@ -109,6 +109,11 @@ hardware-only and invisible to Windows).
   installer's silent-mode `[Run]` entry starts it again with `--startup`,
   which does nothing if a copy is already running. Portable copies open
   the release page instead.
+- **Network-facing parsing** (the release tag, version comparison and
+  `SHA256SUMS.txt`) lives in `src/parse.c`. It's plain C with no Windows
+  headers, so it is unit-tested on every build (`tests/`) and fuzzed on
+  Linux by ClusterFuzzLite (`fuzz/`, `.clusterfuzzlite/`,
+  `.github/workflows/fuzz.yml`) with ASan and UBSan.
 - **Languages**: every UI string, including all dialog labels (which are
   set at runtime, not taken from the dialog templates), lives in
   per-language `STRINGTABLE`s in `src/lang/<code>.rc`, compiled as UTF-8
