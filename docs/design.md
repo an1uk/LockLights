@@ -191,6 +191,30 @@ hardware-only and invisible to Windows).
   flag. The path is repaired if the exe moves.
 - **Single instance** via a named mutex. A second launch opens Settings in
   the running instance.
+- **Command Palette Dock add-on** (`dock/`, optional): a PowerToys
+  Command Palette extension (C#, from Microsoft's extension template,
+  Native AOT in releases) that provides one Dock band via
+  `ICommandProvider3.GetDockBands()`: a `WrappedDockItem` holding a
+  `ListItem` per shown lock (title the lock's name, subtitle On/Off, icon a
+  dot in the lock's colour, drawn as a small hand-written PNG).
+  - LockLights itself has no setting for it and pays nothing when it's
+    absent: the add-on creates the named event `Local\LockLights.Changed`
+    and sleeps on it; LockLights opens and sets it (`OpenEventW`, which
+    fails harmlessly if nobody created it) when a lock or setting changes
+    and when it starts or exits. The add-on then reads the toggle bits
+    (`GetKeyState(0)` + `GetKeyboardState`) and LockLights' INI.
+  - Clicking a band button posts the registered message
+    `LockLights.Toggle` (wParam = lock index) to LockLights' window, so
+    toggling and "Keep on/off" stay in one place.
+  - `dock/build.ps1` assembles the package layout in `build/dock/<arch>`
+    (exe, assets, `AppxManifest.xml`) without the MSIX tooling or a
+    Windows SDK install: cswinrt reads Windows metadata from the
+    `Microsoft.Windows.SDK.Contracts` NuGet package. The installer bundles
+    it as an unticked task, registers it with `Add-AppxPackage -Register`
+    (per user, no admin), and unregisters it when the task is turned off
+    or LockLights is uninstalled. Unsigned, it needs developer mode.
+  - Measured on Windows 11 (self-contained .NET build): about 10 MB
+    private working set for the add-on while Command Palette runs it.
 - **Resource use**:
   - The working set is trimmed after start-up, after Settings or About
     closes, after an update check and after icons are rebuilt.

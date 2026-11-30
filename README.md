@@ -61,6 +61,22 @@ code-signed, SmartScreen may warn; choose **More info > Run anyway**.
 **Settings > Personalization > Taskbar > Other system tray icons** and switch
 on LockLights, or drag the icons out of the **^** menu.
 
+## PowerToys Command Palette Dock (optional)
+
+If you use the [PowerToys](https://learn.microsoft.com/windows/powertoys/install)
+Command Palette Dock, the installer can also add a **LockLights band** to it:
+wide "Caps Lock On" style indicators that you can click to toggle. Tick
+**Add LockLights to the PowerToys Command Palette Dock** when installing
+(it's off by default), then add the band in Command Palette's
+**Settings > Dock**.
+
+- Only worth it if you use the Dock: LockLights works fully without it.
+- The add-on is a separate process that Command Palette runs, using a few
+  MB of memory while it's running. With the option off, nothing is
+  installed and LockLights uses no extra memory.
+- Until the add-on is code-signed, Windows accepts it only with
+  **developer mode** on (Settings > System > For developers).
+
 ## Using it
 
 Right-click an icon for **Settings**, **Check for updates**, **About** and

@@ -79,6 +79,22 @@ jobs:
         shell: pwsh
         run: ./tools/render-preview.ps1 -Out build/preview/looks.png
 
+      # Optional PowerToys Command Palette Dock add-on, bundled in the
+      # installer as an unticked option. Native AOT keeps its memory low;
+      # the runner has the Visual Studio C++ linker that AOT needs.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build Dock add-on (Native AOT, x64 and ARM64)
+        shell: pwsh
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: |
+          ./dock/build.ps1 -Arch x64 -Aot on
+          ./dock/build.ps1 -Arch arm64 -Aot on
+
       - name: Build installer
         shell: pwsh
         env:

@@ -8,3 +8,11 @@ updates:
     groups:
       actions:
         patterns: ['*']
+  # And the Dock add-on's NuGet packages.
+  - package-ecosystem: nuget
+    directory: /dock
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ['*']

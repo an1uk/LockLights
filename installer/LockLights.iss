@@ -7,6 +7,13 @@
   #define AppVersion "0.0.0"
 #endif
 
+; The optional Command Palette Dock add-on is included only when it has been
+; built (dock\build.ps1 puts its package layout in build\dock\<arch>).
+#if FileExists(AddBackslash(SourcePath) + "..\build\dock\x64\AppxManifest.xml") && \
+    FileExists(AddBackslash(SourcePath) + "..\build\dock\arm64\AppxManifest.xml")
+  #define HasDock
+#endif
+
 [Setup]
 AppId={{8C6B1D0E-3A57-4E8B-9F2C-5B1A7D4E2C11}
 AppName=LockLights
@@ -38,15 +45,24 @@ ShowLanguageDialog=auto
 LanguageDetectionMethod=uilanguage
 
 #include "messages.iss"
+#include "dock-messages.iss"
 
 [Tasks]
 Name: "autostart"; Description: "{cm:AutoStart}"
+#ifdef HasDock
+; Off by default: only for people who use PowerToys Command Palette.
+Name: "dock"; Description: "{cm:DockTask}"; Flags: unchecked
+#endif
 
 [Files]
 Source: "..\build\x64\LockLights.exe";   DestDir: "{app}"; Check: not IsArm64; Flags: ignoreversion
 Source: "..\build\arm64\LockLights.exe"; DestDir: "{app}"; Check: IsArm64;     Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE";   DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+#ifdef HasDock
+Source: "..\build\dock\x64\*";   DestDir: "{app}\Dock"; Check: not IsArm64; Tasks: dock; Flags: ignoreversion recursesubdirs
+Source: "..\build\dock\arm64\*"; DestDir: "{app}\Dock"; Check: IsArm64;     Tasks: dock; Flags: ignoreversion recursesubdirs
+#endif
 
 [Icons]
 Name: "{autoprograms}\LockLights"; Filename: "{app}\LockLights.exe"
@@ -60,12 +76,68 @@ Filename: "{app}\LockLights.exe"; Description: "{cm:LaunchProgram,LockLights}"; 
 ; Silent installs are how LockLights updates itself: start it again afterwards.
 ; --startup does nothing if a copy is already running.
 Filename: "{app}\LockLights.exe"; Parameters: "--startup"; Flags: nowait; Check: WizardSilent
+#ifdef HasDock
+; Register the Dock add-on with Windows (as the user, no admin) so Command
+; Palette finds it, or unregister it if the option was turned off.
+Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Add-AppxPackage -Register '{app}\Dock\AppxManifest.xml' -ForceUpdateFromAnyVersion"""; Flags: runhidden waituntilterminated; Tasks: dock
+Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Get-AppxPackage an1uk.LockLightsDock | Remove-AppxPackage"""; Flags: runhidden waituntilterminated; Tasks: not dock
+#endif
 
 [UninstallRun]
 ; Ask a running copy to close (waits up to 5 s) so its files can be removed.
 Filename: "{app}\LockLights.exe"; Parameters: "--exit"; Flags: runhidden waituntilterminated; RunOnceId: "ExitLockLights"
+; Remove the Dock add-on if it was ever registered (harmless if not).
+Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Get-AppxPackage an1uk.LockLightsDock | Remove-AppxPackage"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveLockLightsDock"
 
 [Code]
+#ifdef HasDock
+const
+  PowerToysUrl = 'https://learn.microsoft.com/windows/powertoys/install';
+
+function PowerToysInstalled: Boolean;
+begin
+  { Per-user and machine-wide PowerToys installs. }
+  Result := FileExists(ExpandConstant('{localappdata}\PowerToys\PowerToys.exe')) or
+            FileExists(ExpandConstant('{commonpf64}\PowerToys\PowerToys.exe'));
+end;
+
+function DeveloperModeOn: Boolean;
+var
+  V: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock',
+                               'AllowDevelopmentWithoutDevLicense', V) and (V = 1);
+end;
+
+{ When the Dock option is ticked, explain who it's for, offer PowerToys if
+  it's missing, and untick it where Windows wouldn't accept it. }
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Code: Integer;
+begin
+  Result := True;
+  if (CurPageID <> wpSelectTasks) or not WizardIsTaskSelected('dock') then Exit;
+
+  if not DeveloperModeOn then
+  begin
+    MsgBox(CustomMessage('DockNeedsDevMode'), mbInformation, MB_OK);
+    WizardSelectTasks('!dock');
+    Result := False;   { stay on the page so the change is visible }
+    Exit;
+  end;
+
+  if MsgBox(CustomMessage('DockNote'), mbInformation, MB_OKCANCEL) <> IDOK then
+  begin
+    Result := False;   { back to the options }
+    Exit;
+  end;
+
+  if not PowerToysInstalled then
+    if MsgBox(CustomMessage('DockNoPowerToys'), mbConfirmation, MB_YESNO) = IDYES then
+      ShellExec('open', PowerToysUrl, '', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+#endif
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then

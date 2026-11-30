@@ -66,6 +66,7 @@ static int      g_cellCount, g_cols, g_rows;
 static int      g_retries;
 static HWINEVENTHOOK g_fgHook;
 static BOOL     g_balloonIsUpdate;      /* clicking the balloon installs */
+static UINT     g_msgToggle;            /* add-on asks: toggle lock wParam */
 
 /* ---- strings ----------------------------------------------------------- */
 
@@ -499,6 +500,17 @@ static int CombinedHit(int x, int y)
 
 static void ScheduleRefresh(void);
 
+/* The optional Command Palette Dock add-on creates this event and waits on
+ * it; LockLights only opens and sets it when a lock or a setting changes.
+ * Without the add-on the event doesn't exist and this costs nothing. */
+#define ADDON_EVENT L"Local\\LockLights.Changed"
+
+static void NotifyAddon(void)
+{
+    HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, ADDON_EVENT);
+    if (e) { SetEvent(e); CloseHandle(e); }
+}
+
 /* A fight with another program toggles many times a second; a person
  * can't press a key that fast, so this never stops a real correction. */
 #define KEEP_LIMIT     10    /* corrections allowed per lock...           */
@@ -552,6 +564,7 @@ static void Refresh(BOOL force)
     }
     if (!any) return;
     TrayUpdateAll();
+    NotifyAddon();
     if (changed >= 0 && g_settings.popup)
         Osd_Show(changed, g_state[changed]);
 }
@@ -578,6 +591,7 @@ static void Rebuild(void)
     BuildIcons();
     g_retries = 0;
     TrayAddMissing();
+    NotifyAddon(); /* started, or Explorer restarted */
     if (AnyKept()) ScheduleRefresh(); /* put held locks right */
 }
 
@@ -590,6 +604,7 @@ void App_Apply(const Settings *s, BOOL autostart)
         Autostart_Set(autostart);
     Rebuild();
     ScheduleUpdates();
+    NotifyAddon(); /* labels or shown locks may have changed */
 }
 
 /* ---- UI ---------------------------------------------------------------- */
@@ -762,10 +777,16 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_DESTROY:
         TrayRemoveAll();
+        NotifyAddon(); /* the add-on re-checks shortly and finds us gone */
         PostQuitMessage(0);
         return 0;
 
     default:
+        if (msg == g_msgToggle && g_msgToggle) {
+            /* From the Dock add-on: same path as clicking a tray icon. */
+            if (wp < LOCK_COUNT) { Locks_Toggle((int)wp); ScheduleRefresh(); }
+            return 0;
+        }
         if (msg == g_msgTaskbarCreated && g_msgTaskbarCreated) {
             /* Sent when Explorer restarts (our icons are gone) and also on
              * DPI changes (they still exist). Delete-then-add handles both. */
@@ -842,6 +863,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     if (!g_hwnd) return 1;
 
     g_msgTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    g_msgToggle         = RegisterWindowMessageW(L"LockLights.Toggle");
     /* Let the broadcast through even if we are ever run elevated. */
     ChangeWindowMessageFilterEx(g_hwnd, g_msgTaskbarCreated, MSGFLT_ALLOW, NULL);
 
