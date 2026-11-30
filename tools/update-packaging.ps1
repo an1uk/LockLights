@@ -11,7 +11,10 @@ $base = "https://github.com/$repo/releases/download/v$Version"
 $root = Split-Path $PSScriptRoot
 
 $sums = @{}
-(Invoke-WebRequest "$base/SHA256SUMS.txt" -UseBasicParsing).Content -split "`n" | ForEach-Object {
+$raw = (Invoke-WebRequest "$base/SHA256SUMS.txt" -UseBasicParsing).Content
+# GitHub serves release files as application/octet-stream, so this can be bytes.
+if ($raw -is [byte[]]) { $raw = [Text.Encoding]::ASCII.GetString($raw) }
+$raw -split "`n" | ForEach-Object {
     if ($_ -match '^([0-9a-f]{64})\s+(\S+)') { $sums[$Matches[2]] = $Matches[1] }
 }
 $setup = "LockLights-$Version-setup.exe"
