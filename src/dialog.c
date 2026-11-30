@@ -110,7 +110,7 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         SetDlgItemTextW(d, IDC_ABOUT_FOOTER, App_Str(IDS_ABOUT_FOOTER));
         SetDlgItemTextW(d, IDOK, App_Str(IDS_BTN_OK));
         SetLinkText(d, IDC_LINK_GITHUB, APP_URL, L"github.com/an1uk/LockLights");
-        SetLinkText(d, IDC_LINK_KOFI, L"https://ko-fi.com/an1uk", App_Str(IDS_ABOUT_KOFI));
+        SetLinkText(d, IDC_LINK_KOFI, L"https://ko-fi.com/V7G62BKPFF", App_Str(IDS_ABOUT_KOFI));
         Theme_ApplyDialog(d);
         SetForegroundWindow(d);
         return TRUE;

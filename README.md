@@ -100,4 +100,6 @@ More in [docs/design.md](docs/design.md) (how it works) and
 ## Support
 
 LockLights is free and [MIT licensed](LICENSE). If you find it useful, you
-can [buy me a coffee on Ko-fi](https://ko-fi.com/an1uk).
+can buy me a coffee:
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/V7G62BKPFF)
