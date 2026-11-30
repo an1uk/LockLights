@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: an1uk.LockLights
+PackageVersion: 1.4.1
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+ReleaseDate: 2026-11-30
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/an1uk/LockLights/releases/download/v1.4.1/LockLights-1.4.1-setup.exe
+  InstallerSha256: C588CA4668EA2DD914590F9A274267B71796EEDD45644B211326B359377A53CC
+- Architecture: arm64
+  InstallerUrl: https://github.com/an1uk/LockLights/releases/download/v1.4.1/LockLights-1.4.1-setup.exe
+  InstallerSha256: C588CA4668EA2DD914590F9A274267B71796EEDD45644B211326B359377A53CC
+ManifestType: installer
+ManifestVersion: 1.9.0

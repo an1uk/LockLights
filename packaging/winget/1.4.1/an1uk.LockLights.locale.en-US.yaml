@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: an1uk.LockLights
+PackageVersion: 1.4.1
+PackageLocale: en-US
+Publisher: an1uk
+PublisherUrl: https://github.com/an1uk
+PublisherSupportUrl: https://github.com/an1uk/LockLights/issues
+PackageName: LockLights
+PackageUrl: https://github.com/an1uk/LockLights
+License: MIT
+LicenseUrl: https://github.com/an1uk/LockLights/blob/main/LICENSE
+ShortDescription: Tiny keyboard lock indicators (Caps, Num, Scroll Lock) for the Windows system tray.
+Description: LockLights shows one small tray icon per lock key (Caps, Num, Scroll Lock, Insert, Kana), lit when on and unlit when off, and can toggle a lock when you click its icon. In 22 languages; about 180 KB, about 2 MB of memory and no CPU while idle.
+Tags:
+- caps-lock
+- num-lock
+- scroll-lock
+- system-tray
+- keyboard
+- indicator
+ReleaseNotesUrl: https://github.com/an1uk/LockLights/releases/tag/v1.4.1
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
