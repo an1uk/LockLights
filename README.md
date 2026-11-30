@@ -4,6 +4,8 @@
 [![CodeQL](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/an1uk/LockLights/badge)](https://scorecard.dev/viewer/?uri=github.com/an1uk/LockLights)
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/V7G62BKPFF)
+
 **Tiny keyboard lock indicators for the Windows system tray.** One icon per
 lock key: lit when on, unlit when off. Made for keyboards and laptops
 without lock lights.
