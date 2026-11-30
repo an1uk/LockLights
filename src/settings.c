@@ -1,0 +1,186 @@
+#include "settings.h"
+#include "app.h"
+#include <strsafe.h>
+#include <stdlib.h>
+
+#define RUN_KEY      L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define APPROVED_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run"
+#define INI_NAME     L"LockLights.ini"
+
+static wchar_t g_ini[MAX_PATH];
+static wchar_t g_iniDir[MAX_PATH];
+
+static void ExePath(wchar_t *buf, DWORD cch)
+{
+    DWORD n = GetModuleFileNameW(NULL, buf, cch);
+    if (n == 0 || n >= cch) buf[0] = 0;
+}
+
+/* Portable mode if LockLights.ini sits next to the exe, otherwise
+ * %APPDATA%\LockLights\LockLights.ini. */
+static const wchar_t *IniPath(void)
+{
+    if (g_ini[0]) return g_ini;
+
+    wchar_t dir[MAX_PATH];
+    ExePath(dir, MAX_PATH);
+    wchar_t *slash = wcsrchr(dir, L'\\');
+    if (slash) {
+        slash[1] = 0;
+        wchar_t portable[MAX_PATH];
+        if (SUCCEEDED(StringCchPrintfW(portable, MAX_PATH, L"%s%s", dir, INI_NAME)) &&
+            GetFileAttributesW(portable) != INVALID_FILE_ATTRIBUTES) {
+            StringCchCopyW(g_ini, MAX_PATH, portable);
+            return g_ini;
+        }
+    }
+
+    wchar_t appdata[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) {
+        /* No APPDATA (very unusual): fall back to the exe folder. */
+        StringCchPrintfW(g_ini, MAX_PATH, L"%s%s", dir, INI_NAME);
+        return g_ini;
+    }
+    StringCchPrintfW(g_iniDir, MAX_PATH, L"%s\\LockLights", appdata);
+    StringCchPrintfW(g_ini, MAX_PATH, L"%s\\%s", g_iniDir, INI_NAME);
+    return g_ini;
+}
+
+static COLORREF ReadColor(const wchar_t *key, COLORREF def)
+{
+    wchar_t b[16];
+    GetPrivateProfileStringW(L"General", key, L"", b, 16, IniPath());
+    if (b[0] != L'#' || wcslen(b) != 7) return def;
+    wchar_t *end;
+    unsigned long v = wcstoul(b + 1, &end, 16);
+    if (*end) return def;
+    return RGB((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
+}
+
+static void WriteColor(const wchar_t *key, COLORREF c)
+{
+    wchar_t b[16];
+    StringCchPrintfW(b, 16, L"#%02X%02X%02X", GetRValue(c), GetGValue(c), GetBValue(c));
+    WritePrivateProfileStringW(L"General", key, b, IniPath());
+}
+
+void Settings_Defaults(Settings *s)
+{
+    s->onColor   = DEFAULT_ON_COLOR;
+    s->offColor  = DEFAULT_OFF_COLOR;
+    s->textColor = DEFAULT_TEXT_COLOR;
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        s->lock[i].show = LOCKS[i].defShow;
+        StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
+        StringCchCopyW(s->lock[i].off, LABEL_MAX, LOCKS[i].defOff);
+    }
+}
+
+void Settings_Sanitize(Settings *s)
+{
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        if (!s->lock[i].on[0])  StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
+        if (!s->lock[i].off[0]) StringCchCopyW(s->lock[i].off, LABEL_MAX, LOCKS[i].defOff);
+    }
+}
+
+void Settings_Load(Settings *s)
+{
+    const wchar_t *ini = IniPath();
+    Settings_Defaults(s);
+    s->onColor   = ReadColor(L"OnColor",   s->onColor);
+    s->offColor  = ReadColor(L"OffColor",  s->offColor);
+    s->textColor = ReadColor(L"TextColor", s->textColor);
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        LockCfg *c = &s->lock[i];
+        c->show = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
+        GetPrivateProfileStringW(LOCKS[i].key, L"OnLabel",  LOCKS[i].defOn,  c->on,  LABEL_MAX, ini);
+        GetPrivateProfileStringW(LOCKS[i].key, L"OffLabel", LOCKS[i].defOff, c->off, LABEL_MAX, ini);
+    }
+    Settings_Sanitize(s);
+}
+
+BOOL Settings_Save(const Settings *s)
+{
+    const wchar_t *ini = IniPath();
+    if (g_iniDir[0])
+        CreateDirectoryW(g_iniDir, NULL); /* fine if it already exists */
+
+    /* The profile API writes an ANSI file unless the file already starts
+     * with a UTF-16 byte-order mark, so create it that way to keep
+     * non-ASCII labels (e.g. arrows) intact. */
+    HANDLE h = CreateFileW(ini, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+        static const BYTE bom[2] = { 0xFF, 0xFE };
+        DWORD written;
+        WriteFile(h, bom, sizeof bom, &written, NULL);
+        CloseHandle(h);
+    }
+
+    WriteColor(L"OnColor",   s->onColor);
+    WriteColor(L"OffColor",  s->offColor);
+    WriteColor(L"TextColor", s->textColor);
+    BOOL ok = TRUE;
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        const LockCfg *c = &s->lock[i];
+        ok &= WritePrivateProfileStringW(LOCKS[i].key, L"Show", c->show ? L"1" : L"0", ini);
+        ok &= WritePrivateProfileStringW(LOCKS[i].key, L"OnLabel",  c->on,  ini);
+        ok &= WritePrivateProfileStringW(LOCKS[i].key, L"OffLabel", c->off, ini);
+    }
+    return ok;
+}
+
+/* ---- Start with Windows ------------------------------------------------ */
+
+static void RunCommand(wchar_t *buf, size_t cch)
+{
+    wchar_t exe[MAX_PATH];
+    ExePath(exe, MAX_PATH);
+    StringCchPrintfW(buf, cch, L"\"%s\"", exe);
+}
+
+BOOL Autostart_IsEnabled(void)
+{
+    if (RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, APP_NAME, RRF_RT_REG_SZ,
+                     NULL, NULL, NULL) != ERROR_SUCCESS)
+        return FALSE;
+
+    /* Task Manager / Settings > Startup apps can disable the entry without
+     * removing it; an odd first byte in StartupApproved means disabled. */
+    BYTE data[12];
+    DWORD size = sizeof data;
+    if (RegGetValueW(HKEY_CURRENT_USER, APPROVED_KEY, APP_NAME, RRF_RT_REG_BINARY,
+                     NULL, data, &size) == ERROR_SUCCESS && size > 0 && (data[0] & 1))
+        return FALSE;
+    return TRUE;
+}
+
+BOOL Autostart_Set(BOOL enable)
+{
+    if (enable) {
+        wchar_t cmd[MAX_PATH + 3];
+        RunCommand(cmd, ARRAYSIZE(cmd));
+        LSTATUS st = RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, APP_NAME, REG_SZ,
+                                     cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
+        /* Clear any "disabled" flag left by Task Manager. */
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, APPROVED_KEY, APP_NAME);
+        return st == ERROR_SUCCESS;
+    }
+    LSTATUS st = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, APP_NAME);
+    return st == ERROR_SUCCESS || st == ERROR_FILE_NOT_FOUND;
+}
+
+void Autostart_Repair(void)
+{
+    wchar_t cur[MAX_PATH + 3], want[MAX_PATH + 3];
+    DWORD size = sizeof cur;
+    if (RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, APP_NAME, RRF_RT_REG_SZ,
+                     NULL, cur, &size) != ERROR_SUCCESS)
+        return;
+    RunCommand(want, ARRAYSIZE(want));
+    if (CompareStringOrdinal(cur, -1, want, -1, TRUE) != CSTR_EQUAL)
+        RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, APP_NAME, REG_SZ,
+                        want, (DWORD)((wcslen(want) + 1) * sizeof(wchar_t)));
+}
