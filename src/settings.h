@@ -17,6 +17,7 @@ typedef struct {
     COLORREF textColor;
     int      style;      /* STYLE_* look of the "on" icons  */
     int      offStyle;   /* OFF_* look of the "off" icons   */
+    BOOL     matchSize;  /* same label size on and off      */
     LockCfg  lock[LOCK_COUNT];
 } Settings;
 

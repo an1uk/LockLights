@@ -66,6 +66,10 @@ an icon. You can:
   - **Unlit**: a dim, recessed LED with a muted label (the default)
   - **Outline**: a hollow square and label, the clearest "inactive" look
   - **Flat**: a solid grey square
+- **Keep the label the same size when on and off** (on by default). Glow
+  and Outline need a little room for their effect, which shrinks the
+  letter. With this option the other icon of the pair uses the same
+  smaller letter, so the label does not change size when a lock toggles.
 - turn **Start with Windows** on or off
 
 LockLights follows the Windows taskbar theme (light or dark): Unlit,

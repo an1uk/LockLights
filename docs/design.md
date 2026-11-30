@@ -56,6 +56,13 @@ start with Windows.
   and the icons are rebuilt only when it actually changes. Glow becomes
   a soft drop shadow on light taskbars. The Settings window itself stays
   light: Win32 dialogs have no supported dark mode.
+- **On/off pairs**: each lock's two icons are rendered together
+  (`Icon_CreatePair`). The font is fitted per icon, and with "same label
+  size" (the default) the larger one is redrawn at the smaller height, so
+  Glow's halo or Outline's ring never makes the letter jump on a toggle.
+- **Optical centring**: labels are centred on a 75/25 blend of the ink's
+  weighted centre and its bounding-box centre, rounded once to whole
+  pixels (for example, a "1" otherwise sits about 1 px right at 16 px).
 - **On styles** (Flat / Lit / Glow) apply to the "on" icon. Every
   pixel comes from a signed distance to the rounded square, which gives
   the anti-aliased edge, the halo falloff and the LED shading from one

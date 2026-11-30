@@ -86,12 +86,12 @@ static void BuildIcons(void)
     g_dark     = App_TaskbarIsDark();
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_settings.lock[i].show) continue;
-        g_icons[i][0] = Icon_CreateOff(g_settings.lock[i].off, g_settings.offColor,
-                                       g_settings.textColor, g_iconSize,
-                                       g_settings.offStyle, g_dark);
-        g_icons[i][1] = Icon_CreateOn(g_settings.lock[i].on, g_settings.onColor,
-                                      g_settings.textColor, g_iconSize,
-                                      g_settings.style, g_dark);
+        IconPairSpec spec = {
+            g_settings.lock[i].on, g_settings.lock[i].off,
+            g_settings.onColor, g_settings.offColor, g_settings.textColor,
+            g_settings.style, g_settings.offStyle, g_dark, g_settings.matchSize
+        };
+        Icon_CreatePair(&spec, g_iconSize, &g_icons[i][1], &g_icons[i][0]);
     }
 }
 

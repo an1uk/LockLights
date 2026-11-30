@@ -17,13 +17,18 @@ enum {
     OFF_COUNT
 };
 
-/* Render a size x size "on" icon: a rounded square in `bg` with `label`
- * centred in `fg`. `darkTaskbar` picks a halo (dark) or soft shadow
- * (light) for STYLE_GLOW. Caller owns the returned icon (DestroyIcon). */
-HICON Icon_CreateOn(const wchar_t *label, COLORREF bg, COLORREF fg,
-                    int size, int style, BOOL darkTaskbar);
+typedef struct {
+    const wchar_t *onLabel, *offLabel;
+    COLORREF onColor, offColor, textColor;
+    int      onStyle;     /* STYLE_* */
+    int      offStyle;    /* OFF_*   */
+    BOOL     darkTaskbar; /* Glow: halo (dark) or soft shadow (light); off
+                             looks pick shades that suit the taskbar     */
+    BOOL     matchSize;   /* same label font size in both icons          */
+} IconPairSpec;
 
-/* Render an "off" icon. Unlit and Outline derive their shades from `bg`
- * so they recede into a dark or light taskbar. */
-HICON Icon_CreateOff(const wchar_t *label, COLORREF bg, COLORREF fg,
-                     int size, int look, BOOL darkTaskbar);
+/* Render a lock's size x size "on" and "off" icons: rounded squares with
+ * the labels centred. Effects that need room (Glow's halo, Outline's
+ * ring) shrink the label; with matchSize the other icon's label is drawn
+ * at the same smaller size. Caller owns both icons (DestroyIcon). */
+void Icon_CreatePair(const IconPairSpec *spec, int size, HICON *on, HICON *off);

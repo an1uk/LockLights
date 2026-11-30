@@ -84,6 +84,7 @@ void Settings_Defaults(Settings *s)
     s->textColor = DEFAULT_TEXT_COLOR;
     s->style     = STYLE_LIT;
     s->offStyle  = OFF_UNLIT;
+    s->matchSize = TRUE;
     for (int i = 0; i < LOCK_COUNT; i++) {
         s->lock[i].show = LOCKS[i].defShow;
         StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
@@ -111,6 +112,7 @@ void Settings_Load(Settings *s)
     s->style = LookupName(name, STYLE_NAMES, STYLE_COUNT, s->style);
     GetPrivateProfileStringW(L"General", L"OffStyle", L"", name, 16, ini);
     s->offStyle = LookupName(name, OFF_NAMES, OFF_COUNT, s->offStyle);
+    s->matchSize = GetPrivateProfileIntW(L"General", L"MatchLabelSize", s->matchSize, ini) != 0;
     for (int i = 0; i < LOCK_COUNT; i++) {
         LockCfg *c = &s->lock[i];
         c->show = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
@@ -145,6 +147,7 @@ BOOL Settings_Save(const Settings *s)
         WritePrivateProfileStringW(L"General", L"OnStyle", STYLE_NAMES[s->style], ini);
     if (s->offStyle >= 0 && s->offStyle < OFF_COUNT)
         WritePrivateProfileStringW(L"General", L"OffStyle", OFF_NAMES[s->offStyle], ini);
+    WritePrivateProfileStringW(L"General", L"MatchLabelSize", s->matchSize ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Style", NULL, ini); /* pre-release key */
     BOOL ok = TRUE;
     for (int i = 0; i < LOCK_COUNT; i++) {

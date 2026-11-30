@@ -24,6 +24,7 @@
 #define IDC_ABOUT       1043
 #define IDC_STYLE       1044
 #define IDC_OFFSTYLE    1045
+#define IDC_MATCHSIZE   1046
 
 #define IDM_SETTINGS    2001
 #define IDM_ABOUT       2002

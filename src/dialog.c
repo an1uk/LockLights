@@ -33,6 +33,7 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     }
     SendMessageW(onCombo,  CB_SETCURSEL, (WPARAM)s->style, 0);
     SendMessageW(offCombo, CB_SETCURSEL, (WPARAM)s->offStyle, 0);
+    CheckDlgButton(d, IDC_MATCHSIZE, s->matchSize ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(d, IDC_AUTOSTART, autostart ? BST_CHECKED : BST_UNCHECKED);
     g_loading = FALSE;
     InvalidateRect(GetDlgItem(d, IDC_COLOR_ON), NULL, TRUE);
@@ -53,6 +54,7 @@ static void ReadControls(HWND d)
     if (sel >= 0 && sel < STYLE_COUNT) g_edit.style = (int)sel;
     sel = SendDlgItemMessageW(d, IDC_OFFSTYLE, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;
+    g_edit.matchSize = IsDlgButtonChecked(d, IDC_MATCHSIZE) == BST_CHECKED;
 }
 
 static BOOL Apply(HWND d)
@@ -118,12 +120,16 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
     int y   = di->rcItem.top + (di->rcItem.bottom - di->rcItem.top - s) / 2;
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_edit.lock[i].show) continue;
-        const wchar_t *labels[2] = { g_edit.lock[i].on[0] ? g_edit.lock[i].on : LOCKS[i].defOn,
-                                     g_edit.lock[i].off[0] ? g_edit.lock[i].off : LOCKS[i].defOff };
+        IconPairSpec spec = {
+            g_edit.lock[i].on[0]  ? g_edit.lock[i].on  : LOCKS[i].defOn,
+            g_edit.lock[i].off[0] ? g_edit.lock[i].off : LOCKS[i].defOff,
+            g_edit.onColor, g_edit.offColor, g_edit.textColor,
+            g_edit.style, g_edit.offStyle, dark, g_edit.matchSize
+        };
+        HICON pair[2];
+        Icon_CreatePair(&spec, s, &pair[0], &pair[1]);
         for (int k = 0; k < 2; k++) {
-            HICON ic = k == 0
-                ? Icon_CreateOn(labels[0], g_edit.onColor, g_edit.textColor, s, g_edit.style, dark)
-                : Icon_CreateOff(labels[1], g_edit.offColor, g_edit.textColor, s, g_edit.offStyle, dark);
+            HICON ic = pair[k];
             if (ic) {
                 DrawIconEx(di->hDC, x, y, ic, s, s, 0, NULL, DI_NORMAL);
                 DestroyIcon(ic);
@@ -176,7 +182,8 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (g_loading) break;
         if ((id >= IDC_SHOW_BASE && id < IDC_SHOW_BASE + LOCK_COUNT && code == BN_CLICKED) ||
             (id >= IDC_ON_BASE && id < IDC_OFF_BASE + LOCK_COUNT && code == EN_CHANGE) ||
-            ((id == IDC_STYLE || id == IDC_OFFSTYLE) && code == CBN_SELCHANGE)) {
+            ((id == IDC_STYLE || id == IDC_OFFSTYLE) && code == CBN_SELCHANGE) ||
+            (id == IDC_MATCHSIZE && code == BN_CLICKED)) {
             ReadControls(d);
             InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
             return TRUE;

@@ -97,8 +97,10 @@ static float Over(Rgb *c, float a, Rgb under, float ua)
     return outA;
 }
 
+/* fontH: in, 0 to fit the label or a height to use as is; out, the
+ * height used. */
 static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
-                    int size, int kind, BOOL dark)
+                    int size, int kind, BOOL dark, int *fontH)
 {
     if (size < 8) size = 8;
 
@@ -127,14 +129,17 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
     SetTextColor(dc, RGB(255, 255, 255));
     SetTextAlign(dc, TA_BASELINE | TA_LEFT);
 
-    /* Find the largest font whose ink fits inside the padded square.
-     * Height is judged on the label together with a capital "H", so a
-     * lowercase "a" gets the same font size as "A" and still reads as
-     * lowercase instead of being blown up to fill the icon. */
+    /* Find the largest font whose ink fits inside the padded square, or
+     * use the caller's height (*fontH > 0) so a pair of icons can share
+     * one label size. Height is judged on the label together with a
+     * capital "H", so a lowercase "a" gets the same font size as "A" and
+     * still reads as lowercase instead of being blown up to fill the icon. */
     Box ink = { 0, 0, 0, 0 };
     BOOL haveText = label && label[0];
+    const int fixedH = *fontH;
     if (haveText) {
-        for (int h = box * 3 / 2; h >= 5; h--) {
+        for (int h = fixedH > 0 ? fixedH : box * 3 / 2; h >= 5; h--) {
+            *fontH = h;
             HFONT f = CreateFontW(-h, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
                                   DEFAULT_CHARSET, OUT_TT_PRECIS,
                                   CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
@@ -146,7 +151,7 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
             DeleteObject(f);
 
             int top = min(ref.t, ink.t), bot = max(ref.b, ink.b);
-            if (ink.r - ink.l <= inner && bot - top <= inner)
+            if (fixedH > 0 || (ink.r - ink.l <= inner && bot - top <= inner))
                 break;
         }
         if (ink.r <= ink.l) haveText = FALSE; /* nothing visible, e.g. spaces */
@@ -291,16 +296,26 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
     return icon;
 }
 
-HICON Icon_CreateOn(const wchar_t *label, COLORREF bg, COLORREF fg,
-                    int size, int style, BOOL darkTaskbar)
+void Icon_CreatePair(const IconPairSpec *p, int size, HICON *on, HICON *off)
 {
-    int kind = style == STYLE_LIT ? KIND_LIT : style == STYLE_GLOW ? KIND_GLOW : KIND_FLAT;
-    return Render(label, bg, fg, size, kind, darkTaskbar);
-}
+    int onKind  = p->onStyle == STYLE_LIT ? KIND_LIT
+                : p->onStyle == STYLE_GLOW ? KIND_GLOW : KIND_FLAT;
+    int offKind = p->offStyle == OFF_UNLIT ? KIND_UNLIT
+                : p->offStyle == OFF_OUTLINE ? KIND_OUTLINE : KIND_FLAT;
 
-HICON Icon_CreateOff(const wchar_t *label, COLORREF bg, COLORREF fg,
-                     int size, int look, BOOL darkTaskbar)
-{
-    int kind = look == OFF_UNLIT ? KIND_UNLIT : look == OFF_OUTLINE ? KIND_OUTLINE : KIND_FLAT;
-    return Render(label, bg, fg, size, kind, darkTaskbar);
+    int onH = 0, offH = 0;
+    *on  = Render(p->onLabel,  p->onColor,  p->textColor, size, onKind,  p->darkTaskbar, &onH);
+    *off = Render(p->offLabel, p->offColor, p->textColor, size, offKind, p->darkTaskbar, &offH);
+
+    /* Same label size: redraw whichever got the bigger font at the
+     * smaller one, so the letter does not jump when the lock toggles. */
+    if (p->matchSize && onH > 0 && offH > 0 && onH != offH) {
+        if (onH > offH) {
+            if (*on) DestroyIcon(*on);
+            *on = Render(p->onLabel, p->onColor, p->textColor, size, onKind, p->darkTaskbar, &offH);
+        } else {
+            if (*off) DestroyIcon(*off);
+            *off = Render(p->offLabel, p->offColor, p->textColor, size, offKind, p->darkTaskbar, &onH);
+        }
+    }
 }
