@@ -69,4 +69,7 @@ BEGIN
     333 "Görünüm ile aynı"
     334 "Yeşil"
     335 "Başka renk..."
+    336 "Konum:"
+    337 "Altta"
+    338 "Üstte"
 END

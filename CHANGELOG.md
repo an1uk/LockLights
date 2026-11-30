@@ -5,6 +5,11 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- **Pop-up position**: show the pop-up at the top or bottom of the screen
+  (Settings > Behaviour, under the pop-up option).
+
 ## 1.5.1
 
 - **PowerToys Command Palette Dock add-on** (optional, off by default): an

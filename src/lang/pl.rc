@@ -68,4 +68,7 @@ BEGIN
     333 "Jak w sekcji Wygląd"
     334 "Zielony"
     335 "Inny kolor..."
+    336 "Położenie:"
+    337 "Na dole"
+    338 "Na górze"
 END

@@ -68,4 +68,7 @@ BEGIN
     333 "Igual a Aparência"
     334 "Verde"
     335 "Outra cor..."
+    336 "Posição:"
+    337 "Embaixo"
+    338 "No topo"
 END

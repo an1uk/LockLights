@@ -54,6 +54,8 @@
 #define IDC_LBL_KEEP     1104
 #define IDC_LCOLOR_BASE  1110   /* + lock index: own "on" colour swatch */
 #define IDC_KEEP_BASE    1120   /* + lock index: Keep combo box */
+#define IDC_POPUPPOS     1130
+#define IDC_LBL_POPUPPOS 1131
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -145,3 +147,6 @@
 #define IDS_LCOLOR_SHARED   333   /* "Same as Appearance" */
 #define IDS_LCOLOR_GREEN    334
 #define IDS_LCOLOR_CUSTOM   335   /* "Other colour..." */
+#define IDS_LBL_POPUPPOS    336
+#define IDS_POS_BOTTOM      337
+#define IDS_POS_TOP         338

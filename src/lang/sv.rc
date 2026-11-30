@@ -67,4 +67,7 @@ BEGIN
     333 "Samma som Utseende"
     334 "Grön"
     335 "Annan färg..."
+    336 "Placering:"
+    337 "Nederst"
+    338 "Överst"
 END

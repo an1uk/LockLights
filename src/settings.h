@@ -26,6 +26,7 @@ typedef struct {
     int      offStyle;    /* OFF_* look of the "off" icons             */
     BOOL     clickToggle; /* clicking an icon toggles its lock          */
     BOOL     popup;       /* brief on-screen pop-up when a lock changes */
+    BOOL     popupTop;    /* pop-up at the top of the screen, not bottom */
     BOOL     combine;     /* all indicators in one tray icon            */
     BOOL     updateCheck; /* check for a new version (weekly at most)   */
     wchar_t  lang[12];    /* UI language code, or "auto"                */

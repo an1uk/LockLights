@@ -212,7 +212,7 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_PRESETS, IDS_BTN_PRESETS },
     { IDC_LBL_ONSTYLE, IDS_LBL_ONSTYLE }, { IDC_LBL_OFFSTYLE, IDS_LBL_OFFSTYLE },
     { IDC_CLICKTOGGLE, IDS_CHK_CLICK }, { IDC_POPUP, IDS_CHK_POPUP },
-    { IDC_COMBINE, IDS_CHK_COMBINE },   { IDC_AUTOSTART, IDS_CHK_STARTUP },
+    { IDC_LBL_POPUPPOS, IDS_LBL_POPUPPOS }, { IDC_COMBINE, IDS_CHK_COMBINE },   { IDC_AUTOSTART, IDS_CHK_STARTUP },
     { IDC_UPDATES, IDS_CHK_UPDATES },   { IDC_LBL_LANGUAGE, IDS_LBL_LANGUAGE },
     { IDC_RESET, IDS_BTN_RESET }, { IDOK, IDS_BTN_OK },
     { IDCANCEL, IDS_BTN_CANCEL }, { IDC_APPLY, IDS_BTN_APPLY },
@@ -233,6 +233,13 @@ static void FillCombo(HWND combo, UINT firstStr, int count, int sel)
     for (int k = 0; k < count; k++)
         SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)App_Str(firstStr + (UINT)k));
     SendMessageW(combo, CB_SETCURSEL, (WPARAM)sel, 0);
+}
+
+/* The position only matters while the pop-up is on. */
+static void EnablePopupPos(HWND d, BOOL on)
+{
+    EnableWindow(GetDlgItem(d, IDC_POPUPPOS), on);
+    EnableWindow(GetDlgItem(d, IDC_LBL_POPUPPOS), on);
 }
 
 static void LoadControls(HWND d, const Settings *s, BOOL autostart)
@@ -271,6 +278,12 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     SendMessageW(lang, CB_SETCURSEL, (WPARAM)langSel, 0);
     Check(d, IDC_CLICKTOGGLE, s->clickToggle);
     Check(d, IDC_POPUP,       s->popup);
+    HWND pos = GetDlgItem(d, IDC_POPUPPOS);
+    SendMessageW(pos, CB_RESETCONTENT, 0, 0);
+    SendMessageW(pos, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_POS_BOTTOM));
+    SendMessageW(pos, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_POS_TOP));
+    SendMessageW(pos, CB_SETCURSEL, s->popupTop ? 1 : 0, 0);
+    EnablePopupPos(d, s->popup);
     Check(d, IDC_COMBINE,     s->combine);
     Check(d, IDC_UPDATES,     s->updateCheck);
     Check(d, IDC_AUTOSTART,   autostart);
@@ -298,6 +311,7 @@ static void ReadControls(HWND d)
     if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;
     g_edit.clickToggle = Checked(d, IDC_CLICKTOGGLE);
     g_edit.popup       = Checked(d, IDC_POPUP);
+    g_edit.popupTop    = SendDlgItemMessageW(d, IDC_POPUPPOS, CB_GETCURSEL, 0, 0) == 1;
     g_edit.combine     = Checked(d, IDC_COMBINE);
     g_edit.updateCheck = Checked(d, IDC_UPDATES);
     sel = SendDlgItemMessageW(d, IDC_LANGUAGE, CB_GETCURSEL, 0, 0);
@@ -663,6 +677,9 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_COLOR_OFF:  PickColor(d, &g_edit.offColor);  InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
         case IDC_COLOR_TEXT: PickColor(d, &g_edit.textColor); InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
         case IDC_PRESETS:    ShowPresets(d); return TRUE;
+        case IDC_POPUP:
+            if (code == BN_CLICKED) EnablePopupPos(d, Checked(d, IDC_POPUP));
+            return TRUE;
         case IDC_RESET:
             Settings_Defaults(&g_edit);
             LoadControls(d, &g_edit, Checked(d, IDC_AUTOSTART));

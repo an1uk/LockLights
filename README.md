@@ -26,7 +26,7 @@ without lock lights.
 - **Keep a lock on or off**: for example Num Lock always on or Caps Lock
   always off; LockLights switches it straight back if it changes
 - **Hide when off** per lock, or **combine all locks into one icon**
-- **Optional pop-up** ("Caps Lock On") when a lock changes
+- **Optional pop-up** ("Caps Lock On") when a lock changes, at the top or bottom of the screen
 - **Follows Windows**: light/dark mode, accent-coloured taskbar,
   high-contrast themes and display scaling
 - **24 languages**, picked automatically from your Windows language list,

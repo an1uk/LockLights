@@ -68,4 +68,7 @@ BEGIN
     333 "Stejná jako Vzhled"
     334 "Zelená"
     335 "Jiná barva..."
+    336 "Umístění:"
+    337 "Dole"
+    338 "Nahoře"
 END

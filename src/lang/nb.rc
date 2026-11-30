@@ -68,4 +68,7 @@ BEGIN
     333 "Samme som Utseende"
     334 "Grønn"
     335 "Annen farge..."
+    336 "Plassering:"
+    337 "Nederst"
+    338 "Øverst"
 END

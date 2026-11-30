@@ -79,4 +79,7 @@ BEGIN
     333 "Same as Appearance"
     334 "Green"
     335 "Other colour..."
+    336 "Position:"
+    337 "Bottom"
+    338 "Top"
 END

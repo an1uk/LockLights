@@ -71,4 +71,7 @@ BEGIN
     333 "Comme dans Apparence"
     334 "Vert"
     335 "Autre couleur..."
+    336 "Position :"
+    337 "En bas"
+    338 "En haut"
 END

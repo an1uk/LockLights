@@ -71,4 +71,7 @@ BEGIN
     333 "Wie unter Darstellung"
     334 "Grün"
     335 "Andere Farbe..."
+    336 "Position:"
+    337 "Unten"
+    338 "Oben"
 END

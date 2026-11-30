@@ -42,7 +42,7 @@ END
  * captions here are placeholders. Sections use bold headings rather than
  * group boxes: a group box's caption can't be recoloured in dark mode.
  * Controls are sized with room for longer translations. */
-IDD_SETTINGS DIALOGEX 0, 0, 570, 226
+IDD_SETTINGS DIALOGEX 0, 0, 570, 242
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "LockLights Settings"
@@ -108,29 +108,31 @@ BEGIN
     COMBOBOX        IDC_LANGUAGE, 64, 166, 182, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
     /* Divider between the columns (drawn in a theme-aware colour). */
-    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 188
+    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 204
 
     /* ---- right column: behaviour and preview ----
      * Checkboxes may wrap to two lines in longer translations. */
     LTEXT           "Behaviour", IDC_HDR_BASE + 2, 341, 6, 222, 10
     AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 346, 19, 217, 18, BS_MULTILINE
     AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 346, 37, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 346, 55, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 346, 73, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 346, 91, 217, 18, BS_MULTILINE
+    LTEXT           "Position:", IDC_LBL_POPUPPOS, 358, 57, 82, 8
+    COMBOBOX        IDC_POPUPPOS, 442, 55, 70, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 346, 71, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 346, 89, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 346, 107, 217, 18, BS_MULTILINE
     /* SysLink: opens Windows' Toggle Keys setting (a sound for Caps/Num/Scroll Lock) */
-    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 112, 217, 18
+    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 128, 217, 18
 
-    LTEXT           "Preview", IDC_HDR_BASE + 3, 341, 136, 222, 10
-    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 346, 149, 217, 34
+    LTEXT           "Preview", IDC_HDR_BASE + 3, 341, 152, 222, 10
+    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 346, 165, 217, 34
 
     /* ---- bottom ---- */
-    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 197, 556, 3
-    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 208, 150, 10
-    PUSHBUTTON      "&Reset defaults", IDC_RESET, 346, 205, 70, 14
-    DEFPUSHBUTTON   "OK", IDOK, 420, 205, 46, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 469, 205, 46, 14
-    PUSHBUTTON      "&Apply", IDC_APPLY, 518, 205, 45, 14
+    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 213, 556, 3
+    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 224, 150, 10
+    PUSHBUTTON      "&Reset defaults", IDC_RESET, 346, 221, 70, 14
+    DEFPUSHBUTTON   "OK", IDOK, 420, 221, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 469, 221, 46, 14
+    PUSHBUTTON      "&Apply", IDC_APPLY, 518, 221, 45, 14
 END
 
 /* ---- about window -------------------------------------------------------

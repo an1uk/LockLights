@@ -72,4 +72,7 @@ BEGIN
     333 "Igual que en Apariencia"
     334 "Verde"
     335 "Otro color..."
+    336 "Posición:"
+    337 "Abajo"
+    338 "Arriba"
 END

@@ -68,4 +68,7 @@ BEGIN
     333 "Zoals bij Weergave"
     334 "Groen"
     335 "Andere kleur..."
+    336 "Positie:"
+    337 "Onder"
+    338 "Boven"
 END
