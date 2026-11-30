@@ -100,7 +100,7 @@ PackageUrl: https://github.com/$repo
 License: MIT
 LicenseUrl: https://github.com/$repo/blob/main/LICENSE
 ShortDescription: Tiny keyboard lock indicators (Caps, Num, Scroll Lock) for the Windows system tray.
-Description: LockLights shows one small tray icon per lock key (Caps, Num, Scroll Lock, Insert, Kana), lit when on and unlit when off, and can toggle a lock when you click its icon. In 22 languages; about 180 KB, about 2 MB of memory and no CPU while idle.
+Description: LockLights shows one small tray icon per lock key (Caps, Num, Scroll Lock, Insert, Kana), lit when on and unlit when off, and can hold a lock on or off or toggle it with a click. In 24 languages, including right-to-left Arabic and Hebrew; about 200 KB, under 100 KB of private memory and no CPU while idle.
 Tags:
 - caps-lock
 - num-lock
