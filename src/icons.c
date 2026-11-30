@@ -152,11 +152,28 @@ static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
         if (ink.r <= ink.l) haveText = FALSE; /* nothing visible, e.g. spaces */
     }
 
-    /* Offset that centres the label's ink in the icon. */
+    /* Offset that centres the label's ink in the icon. Horizontally it is
+     * optically centred: shifted towards the ink's weighted centre, where
+     * the eye puts the middle. Without this a "1" (flag sticking out left,
+     * heavy stem on the right) looks a pixel right of centre and a "K"
+     * looks left. Symmetric glyphs are unaffected. The shift is rounded
+     * to whole pixels so strokes stay crisp. */
     int dx = 0, dy = 0;
     if (haveText) {
-        dx = (size - (ink.r - ink.l)) / 2 - ink.l;
         dy = (size - (ink.b - ink.t)) / 2 - ink.t;
+
+        double mass = 0, moment = 0;
+        for (int y = ink.t; y < ink.b; y++)
+            for (int x = ink.l; x < ink.r; x++) {
+                unsigned t = scratch[(size_t)y * sw + x] & 0xFF;
+                mass   += t;
+                moment += t * (x + 0.5);
+            }
+        double boxCentre = (ink.l + ink.r) / 2.0;
+        double centre    = mass > 0 ? boxCentre + 0.75 * (moment / mass - boxCentre)
+                                    : boxCentre;
+        /* One rounding step; exact ties go left, as plain centring did. */
+        dx = (int)floor(size / 2.0 - centre + 0.5 - 1e-3);
     }
 
     const Rgb bg = ToRgb(bgColor), fg = ToRgb(fgColor);

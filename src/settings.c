@@ -82,7 +82,7 @@ void Settings_Defaults(Settings *s)
     s->onColor   = DEFAULT_ON_COLOR;
     s->offColor  = DEFAULT_OFF_COLOR;
     s->textColor = DEFAULT_TEXT_COLOR;
-    s->style     = STYLE_FLAT;
+    s->style     = STYLE_LIT;
     s->offStyle  = OFF_UNLIT;
     for (int i = 0; i < LOCK_COUNT; i++) {
         s->lock[i].show = LOCKS[i].defShow;
