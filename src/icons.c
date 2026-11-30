@@ -3,14 +3,17 @@
 #include <string.h>
 #include <stdlib.h>
 
-/* Icons are drawn at runtime so labels, colours, style and DPI are free.
+/* Icons are drawn at runtime so labels, colours, looks and DPI are free.
  *
  * GDI text rendering ignores the alpha channel, so the label is drawn in
  * white on black into a scratch bitmap and its brightness is used as text
  * coverage. Every output pixel is then built by hand from:
- *   - a signed distance to the rounded square (anti-aliased edge + halo),
- *   - the fill colour (flat, or shaded like a lit LED),
+ *   - a signed distance to the rounded square (anti-aliased edge, outline
+ *     ring, halo or shadow),
+ *   - the fill colour (flat, lit LED or unlit LED shading),
  *   - the text coverage blended on top. */
+
+enum { KIND_FLAT, KIND_LIT, KIND_GLOW, KIND_UNLIT, KIND_OUTLINE };
 
 typedef struct { int l, t, r, b; } Box; /* r/b exclusive; empty if r <= l */
 typedef struct { float r, g, b; } Rgb;  /* 0..255 */
@@ -86,19 +89,29 @@ static Rgb Brighten(Rgb a, float f)
 static const Rgb WHITE = { 255, 255, 255 };
 static const Rgb BLACK = { 0, 0, 0 };
 
-HICON Icon_Create(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
-                  int size, int style)
+/* Composite (c, a) over (under, ua); returns the combined alpha. */
+static float Over(Rgb *c, float a, Rgb under, float ua)
+{
+    float outA = a + ua * (1 - a);
+    if (outA > 0) *c = MixRgb(under, *c, a / outA);
+    return outA;
+}
+
+static HICON Render(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
+                    int size, int kind, BOOL dark)
 {
     if (size < 8) size = 8;
 
-    /* Glow reserves a margin around the square for the halo. */
-    const int   margin = style == STYLE_GLOW ? (size >= 24 ? size / 8 : 2) : 0;
+    /* Glow reserves a margin around the square for the halo or shadow. */
+    const int   margin = kind == KIND_GLOW ? (size >= 24 ? size / 8 : 2) : 0;
     const int   box    = size - 2 * margin;        /* square's side      */
     const float half   = box / 2.0f;
     const float centre = size / 2.0f;
     const float radius = box / 4.0f;
+    const float ringW  = size >= 32 ? 2.0f : (size >= 24 ? 1.5f : 1.0f);
 
-    const int pad   = box >= 24 ? box / 10 : 1;
+    int pad = box >= 24 ? box / 10 : 1;
+    if (kind == KIND_OUTLINE) pad += (int)ceilf(ringW);
     const int inner = box - 2 * pad;               /* room for the label */
     const int sw    = size * 3, sh = size * 3;     /* scratch canvas     */
     const int ox    = size / 2, oy = size * 2;     /* baseline origin    */
@@ -147,12 +160,35 @@ HICON Icon_Create(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
     }
 
     const Rgb bg = ToRgb(bgColor), fg = ToRgb(fgColor);
-    /* Lit-LED palette: vivid bright core, deeper rim, bright halo. */
-    const Rgb core = MixRgb(Brighten(bg, 1.30f), WHITE, 0.08f);
-    /* With a halo the rim stays bright so the square melts into the glow;
-     * a dark rim there would read as an outline instead. */
-    const Rgb rim  = style == STYLE_GLOW ? Brighten(bg, 1.10f) : MixRgb(bg, BLACK, 0.25f);
-    const Rgb halo = MixRgb(Brighten(bg, 1.45f), WHITE, 0.15f);
+
+    /* Palette per look. */
+    Rgb fill = bg, text = fg, core = bg, rim = bg, halo = bg;
+    switch (kind) {
+    case KIND_LIT:
+    case KIND_GLOW:
+        core = MixRgb(Brighten(bg, 1.30f), WHITE, 0.08f);
+        /* With a halo the rim stays bright so the square melts into the
+         * glow; a dark rim there would read as an outline instead. */
+        rim  = kind == KIND_GLOW ? Brighten(bg, 1.10f) : MixRgb(bg, BLACK, 0.25f);
+        halo = MixRgb(Brighten(bg, 1.45f), WHITE, 0.15f);
+        break;
+    case KIND_UNLIT:
+        /* A dark lens on a dark taskbar, a pale one on a light taskbar,
+         * with a low-contrast label so it recedes. */
+        fill = dark ? MixRgb(bg, BLACK, 0.40f) : MixRgb(bg, WHITE, 0.45f);
+        text = dark ? MixRgb(fill, WHITE, 0.38f) : MixRgb(fill, BLACK, 0.38f);
+        break;
+    case KIND_OUTLINE:
+        /* Ring and label in a grey that contrasts with the taskbar. */
+        fill = dark ? MixRgb(bg, WHITE, 0.40f) : MixRgb(bg, BLACK, 0.10f);
+        text = fill;
+        break;
+    }
+
+    /* Glow on a light taskbar: a soft drop shadow instead of a halo,
+     * because a light halo is invisible against a light background. */
+    const BOOL  shadow  = kind == KIND_GLOW && !dark;
+    const float shadowY = shadow ? margin * 0.5f : 0;
 
     DWORD *px = NULL;
     HBITMAP color = MakeDib(dc, size, size, &px);
@@ -162,19 +198,27 @@ HICON Icon_Create(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
             for (int x = 0; x < size; x++) {
                 const float fx = x + 0.5f, fy = y + 0.5f;
                 const float d  = RoundedSquareDist(fx, fy, centre, half, radius);
+                const float v  = (fy - (centre - half)) / (float)box; /* 0 top .. 1 bottom */
 
-                /* Square: 1 px anti-aliased edge from the distance. */
-                float a = Clamp01(0.5f - d);
+                float a = Clamp01(0.5f - d);  /* square, 1 px anti-aliased edge */
+                Rgb   c = fill;
 
-                /* Fill colour. */
-                Rgb c = bg;
-                if (style != STYLE_FLAT) {
+                if (kind == KIND_LIT || kind == KIND_GLOW) {
                     float nx = (fx - centre) / half, ny = (fy - centre) / half;
                     float t  = Clamp01(sqrtf(nx * nx + ny * ny) / 1.25f);
                     c = MixRgb(core, rim, t * t);
-                    /* Soft highlight across the top third. */
-                    float v = (fy - (centre - half)) / (float)box;
                     if (v < 0.35f) c = MixRgb(c, WHITE, 0.15f * (1 - v / 0.35f));
+                } else if (kind == KIND_UNLIT) {
+                    /* Recessed: darker towards the top edge. */
+                    c = MixRgb(c, BLACK, (dark ? 0.30f : 0.12f) * Clamp01(1 - v * 1.6f));
+                    /* Small glassy reflection, upper left. */
+                    float rx = fx - (centre - half * 0.42f), ry = fy - (centre - half * 0.45f);
+                    float rr = half * 0.32f;
+                    float s  = 1 - sqrtf(rx * rx + ry * ry) / rr;
+                    if (s > 0) c = MixRgb(c, WHITE, (dark ? 0.22f : 0.45f) * s * s);
+                } else if (kind == KIND_OUTLINE) {
+                    /* Ring only: the shape minus the shape inset by ringW. */
+                    a = a - Clamp01(0.5f - (d + ringW));
                 }
 
                 /* Label. */
@@ -182,23 +226,28 @@ HICON Icon_Create(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
                     int sx = x - dx, sy = y - dy;
                     if (sx >= 0 && sx < sw && sy >= 0 && sy < sh) {
                         float t = (scratch[(size_t)sy * sw + sx] & 0xFF) / 255.0f;
-                        c = MixRgb(c, fg, t);
+                        if (kind == KIND_OUTLINE) {
+                            a = Over(&c, t, c, a); /* label is opaque ink on clear */
+                        } else {
+                            c = MixRgb(c, text, t);
+                        }
                     }
                 }
 
-                /* Halo: fades out with distance beyond the square's edge,
-                 * composited underneath the square. */
-                if (style == STYLE_GLOW && d > 0) {
-                    float g = 1 - d / (margin + 0.5f);
-                    float ga = g > 0 ? 0.9f * g * g : 0;
-                    float outA = a + ga * (1 - a);
-                    if (outA > 0) {
-                        c = MixRgb(halo, c, a / outA);
-                        a = outA;
-                    }
+                /* Halo or shadow underneath the square. */
+                if (kind == KIND_GLOW) {
+                    float dd = shadow
+                        ? RoundedSquareDist(fx, fy - shadowY, centre, half, radius)
+                        : d;
+                    /* Inside the (shifted) shape the falloff is at full
+                     * strength; it is hidden by the square except where
+                     * an offset shadow peeks out below it. */
+                    float g  = 1 - (dd > 0 ? dd : 0) / (margin + 0.5f);
+                    float ga = g > 0 ? (shadow ? 0.30f : 0.9f) * g * g : 0;
+                    a = Over(&c, a, shadow ? BLACK : halo, ga);
                 }
 
-                unsigned A = (unsigned)(a * 255 + 0.5f);
+                unsigned A = (unsigned)(Clamp01(a) * 255 + 0.5f);
                 /* Icons take straight (non-premultiplied) alpha. */
                 px[(size_t)y * size + x] = (A << 24) |
                     ((DWORD)(c.r + 0.5f) << 16) | ((DWORD)(c.g + 0.5f) << 8) | (DWORD)(c.b + 0.5f);
@@ -223,4 +272,18 @@ HICON Icon_Create(const wchar_t *label, COLORREF bgColor, COLORREF fgColor,
     DeleteObject(sbmp);
     DeleteDC(dc);
     return icon;
+}
+
+HICON Icon_CreateOn(const wchar_t *label, COLORREF bg, COLORREF fg,
+                    int size, int style, BOOL darkTaskbar)
+{
+    int kind = style == STYLE_LIT ? KIND_LIT : style == STYLE_GLOW ? KIND_GLOW : KIND_FLAT;
+    return Render(label, bg, fg, size, kind, darkTaskbar);
+}
+
+HICON Icon_CreateOff(const wchar_t *label, COLORREF bg, COLORREF fg,
+                     int size, int look, BOOL darkTaskbar)
+{
+    int kind = look == OFF_UNLIT ? KIND_UNLIT : look == OFF_OUTLINE ? KIND_OUTLINE : KIND_FLAT;
+    return Render(label, bg, fg, size, kind, darkTaskbar);
 }

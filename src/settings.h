@@ -15,7 +15,8 @@ typedef struct {
     COLORREF onColor;
     COLORREF offColor;
     COLORREF textColor;
-    int      style;      /* STYLE_* look of the "on" icons */
+    int      style;      /* STYLE_* look of the "on" icons  */
+    int      offStyle;   /* OFF_* look of the "off" icons   */
     LockCfg  lock[LOCK_COUNT];
 } Settings;
 
@@ -23,8 +24,9 @@ typedef struct {
 #define DEFAULT_OFF_COLOR  RGB(0x6E, 0x76, 0x81)
 #define DEFAULT_TEXT_COLOR RGB(0xFF, 0xFF, 0xFF)
 
-/* INI / UI names of the styles, indexed by STYLE_*. */
+/* INI / UI names of the looks, indexed by STYLE_* and OFF_*. */
 extern const wchar_t *const STYLE_NAMES[STYLE_COUNT];
+extern const wchar_t *const OFF_NAMES[OFF_COUNT];
 
 void Settings_Defaults(Settings *s);
 void Settings_Load(Settings *s);

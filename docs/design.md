@@ -45,7 +45,18 @@ start with Windows.
   white-on-black for coverage (GDI ignores alpha), then composited with an
   anti-aliased rounded square. The font size is fitted against a capital
   "H", so a lowercase "a" stays visibly lowercase.
-- **Icon styles** (Flat / Lit / Glow) apply to the "on" icon only. Every
+- **Off looks** (Unlit, the default / Outline / Flat) make "off" clearly
+  unlit. Unlit is a dim, recessed lens with a low-contrast label. Outline
+  is a ring plus label on a transparent background (the Windows idiom for
+  inactive). Both derive their shades from the off colour and the taskbar
+  theme.
+- **Taskbar theme**: read from `SystemUsesLightTheme` (the taskbar and
+  Start menu setting, not `AppsUseLightTheme`), defaulting to dark if
+  absent. It is re-checked on `WM_SETTINGCHANGE` (`"ImmersiveColorSet"`)
+  and the icons are rebuilt only when it actually changes. Glow becomes
+  a soft drop shadow on light taskbars. The Settings window itself stays
+  light: Win32 dialogs have no supported dark mode.
+- **On styles** (Flat / Lit / Glow) apply to the "on" icon. Every
   pixel comes from a signed distance to the rounded square, which gives
   the anti-aliased edge, the halo falloff and the LED shading from one
   number. Lit brightens by scaling the colour (keeping it saturated)

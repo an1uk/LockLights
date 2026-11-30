@@ -17,6 +17,13 @@ void App_Apply(const Settings *s, BOOL autostart);
 /* Icon size (pixels) the taskbar currently uses for tray icons. */
 int App_TrayIconSize(void);
 
+/* TRUE if the taskbar uses the dark theme (Windows' "system" theme, which
+ * is separate from the app theme). */
+BOOL App_TaskbarIsDark(void);
+
+/* Approximate taskbar background colour, for previews. */
+COLORREF App_TaskbarColor(void);
+
 /* About box with a link to the project page. owner may be NULL. */
 void App_ShowAbout(HWND owner);
 

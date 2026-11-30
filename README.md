@@ -55,14 +55,22 @@ an icon. You can:
 - set the label shown when each lock is on or off (1-4 characters; 1-2
   are easiest to read at tray size)
 - pick the on, off and text colours
-- choose a **Style** for the "on" icons:
+- choose an **On style**:
   - **Flat**: a solid square (the default)
   - **Lit**: shaded like a lit LED, with a bright centre and a deeper rim
   - **Glow**: lit, with a soft halo around a slightly smaller square.
-    It is most noticeable on a dark taskbar.
+    On a light taskbar it uses a soft shadow instead, because a light
+    halo would be invisible.
+- choose an **Off style**:
+  - **Unlit**: a dim, recessed LED with a muted label (the default)
+  - **Outline**: a hollow square and label, the clearest "inactive" look
+  - **Flat**: a solid grey square
 - turn **Start with Windows** on or off
 
-Off icons always stay flat grey, so a lock that is on stands out.
+LockLights follows the Windows taskbar theme (light or dark): Unlit,
+Outline and Glow adjust their shades so they suit the taskbar, and they
+update as soon as you switch themes. The preview in Settings is drawn on
+your taskbar's colour.
 
 The settings window also has an **About LockLights** link, which shows
 the version and a link to this page.

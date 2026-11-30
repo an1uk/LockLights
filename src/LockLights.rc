@@ -69,11 +69,12 @@ BEGIN
     PUSHBUTTON      "", IDC_COLOR_OFF, 116, 117, 36, 14, BS_OWNERDRAW
     LTEXT           "Text:", -1, 168, 121, 22, 8
     PUSHBUTTON      "", IDC_COLOR_TEXT, 192, 117, 36, 14, BS_OWNERDRAW
-    LTEXT           "Style:", -1, 16, 138, 22, 8
-    COMBOBOX        IDC_STYLE, 40, 136, 72, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Applies to the ""on"" icons", -1, 118, 138, 120, 8
+    LTEXT           "On style:", -1, 16, 138, 34, 8
+    COMBOBOX        IDC_STYLE, 52, 136, 64, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Off style:", -1, 128, 138, 36, 8
+    COMBOBOX        IDC_OFFSTYLE, 166, 136, 64, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    GROUPBOX        "Preview (on / off)", -1, 7, 158, 246, 32
+    GROUPBOX        "Preview on your taskbar (on / off)", -1, 7, 158, 246, 32
     CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 16, 169, 228, 16
 
     AUTOCHECKBOX    "Start with Windows", IDC_AUTOSTART, 9, 197, 120, 10

@@ -8,6 +8,16 @@
 #define INI_NAME     L"LockLights.ini"
 
 const wchar_t *const STYLE_NAMES[STYLE_COUNT] = { L"Flat", L"Lit", L"Glow" };
+const wchar_t *const OFF_NAMES[OFF_COUNT]     = { L"Flat", L"Unlit", L"Outline" };
+
+/* Index of `name` in `names`, or `def` if it is not there. */
+static int LookupName(const wchar_t *name, const wchar_t *const *names, int count, int def)
+{
+    for (int k = 0; k < count; k++)
+        if (CompareStringOrdinal(name, -1, names[k], -1, TRUE) == CSTR_EQUAL)
+            return k;
+    return def;
+}
 
 static wchar_t g_ini[MAX_PATH];
 static wchar_t g_iniDir[MAX_PATH];
@@ -73,6 +83,7 @@ void Settings_Defaults(Settings *s)
     s->offColor  = DEFAULT_OFF_COLOR;
     s->textColor = DEFAULT_TEXT_COLOR;
     s->style     = STYLE_FLAT;
+    s->offStyle  = OFF_UNLIT;
     for (int i = 0; i < LOCK_COUNT; i++) {
         s->lock[i].show = LOCKS[i].defShow;
         StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
@@ -95,11 +106,11 @@ void Settings_Load(Settings *s)
     s->onColor   = ReadColor(L"OnColor",   s->onColor);
     s->offColor  = ReadColor(L"OffColor",  s->offColor);
     s->textColor = ReadColor(L"TextColor", s->textColor);
-    wchar_t style[16];
-    GetPrivateProfileStringW(L"General", L"Style", L"", style, 16, ini);
-    for (int k = 0; k < STYLE_COUNT; k++)
-        if (CompareStringOrdinal(style, -1, STYLE_NAMES[k], -1, TRUE) == CSTR_EQUAL)
-            s->style = k;
+    wchar_t name[16];
+    GetPrivateProfileStringW(L"General", L"OnStyle", L"", name, 16, ini);
+    s->style = LookupName(name, STYLE_NAMES, STYLE_COUNT, s->style);
+    GetPrivateProfileStringW(L"General", L"OffStyle", L"", name, 16, ini);
+    s->offStyle = LookupName(name, OFF_NAMES, OFF_COUNT, s->offStyle);
     for (int i = 0; i < LOCK_COUNT; i++) {
         LockCfg *c = &s->lock[i];
         c->show = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
@@ -131,7 +142,10 @@ BOOL Settings_Save(const Settings *s)
     WriteColor(L"OffColor",  s->offColor);
     WriteColor(L"TextColor", s->textColor);
     if (s->style >= 0 && s->style < STYLE_COUNT)
-        WritePrivateProfileStringW(L"General", L"Style", STYLE_NAMES[s->style], ini);
+        WritePrivateProfileStringW(L"General", L"OnStyle", STYLE_NAMES[s->style], ini);
+    if (s->offStyle >= 0 && s->offStyle < OFF_COUNT)
+        WritePrivateProfileStringW(L"General", L"OffStyle", OFF_NAMES[s->offStyle], ini);
+    WritePrivateProfileStringW(L"General", L"Style", NULL, ini); /* pre-release key */
     BOOL ok = TRUE;
     for (int i = 0; i < LOCK_COUNT; i++) {
         const LockCfg *c = &s->lock[i];

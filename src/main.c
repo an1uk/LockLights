@@ -40,6 +40,7 @@ static HWND  g_hwnd;
 static UINT  g_msgTaskbarCreated;
 static HICON g_icons[LOCK_COUNT][2]; /* [lock][0 = off, 1 = on] */
 static int   g_iconSize;
+static BOOL  g_dark;                 /* taskbar theme the icons were built for */
 static BOOL  g_state[LOCK_COUNT];
 static BOOL  g_added[LOCK_COUNT];
 static int   g_retries;
@@ -56,6 +57,21 @@ int App_TrayIconSize(void)
     return GetSystemMetricsForDpi(SM_CXSMICON, dpi);
 }
 
+BOOL App_TaskbarIsDark(void)
+{
+    DWORD light = 0, size = sizeof light;
+    if (RegGetValueW(HKEY_CURRENT_USER,
+                     L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                     L"SystemUsesLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size) != ERROR_SUCCESS)
+        return TRUE; /* value absent: Windows' default taskbar is dark */
+    return light == 0;
+}
+
+COLORREF App_TaskbarColor(void)
+{
+    return App_TaskbarIsDark() ? RGB(0x20, 0x20, 0x20) : RGB(0xEE, 0xEE, 0xEE);
+}
+
 static void DestroyIcons(void)
 {
     for (int i = 0; i < LOCK_COUNT; i++)
@@ -67,13 +83,15 @@ static void BuildIcons(void)
 {
     DestroyIcons();
     g_iconSize = App_TrayIconSize();
+    g_dark     = App_TaskbarIsDark();
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_settings.lock[i].show) continue;
-        /* The style only applies to "on": off stays flat so on stands out. */
-        g_icons[i][0] = Icon_Create(g_settings.lock[i].off, g_settings.offColor,
-                                    g_settings.textColor, g_iconSize, STYLE_FLAT);
-        g_icons[i][1] = Icon_Create(g_settings.lock[i].on, g_settings.onColor,
-                                    g_settings.textColor, g_iconSize, g_settings.style);
+        g_icons[i][0] = Icon_CreateOff(g_settings.lock[i].off, g_settings.offColor,
+                                       g_settings.textColor, g_iconSize,
+                                       g_settings.offStyle, g_dark);
+        g_icons[i][1] = Icon_CreateOn(g_settings.lock[i].on, g_settings.onColor,
+                                      g_settings.textColor, g_iconSize,
+                                      g_settings.style, g_dark);
     }
 }
 
@@ -338,8 +356,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_DISPLAYCHANGE:
     case WM_SETTINGCHANGE:
     case WM_DPICHANGED:
-        /* Scaling may have changed: rebuild icons only if their size did. */
-        if (App_TrayIconSize() != g_iconSize) {
+        /* Scaling or the light/dark theme ("ImmersiveColorSet") may have
+         * changed: rebuild only if the icon size or taskbar theme did. */
+        if (App_TrayIconSize() != g_iconSize || App_TaskbarIsDark() != g_dark) {
             BuildIcons();
             Refresh(TRUE);
         }

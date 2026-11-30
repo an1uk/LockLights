@@ -24,11 +24,15 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
         SetDlgItemTextW(d, IDC_ON_BASE + i,  s->lock[i].on);
         SetDlgItemTextW(d, IDC_OFF_BASE + i, s->lock[i].off);
     }
-    HWND combo = GetDlgItem(d, IDC_STYLE);
-    if (SendMessageW(combo, CB_GETCOUNT, 0, 0) == 0)
+    HWND onCombo = GetDlgItem(d, IDC_STYLE), offCombo = GetDlgItem(d, IDC_OFFSTYLE);
+    if (SendMessageW(onCombo, CB_GETCOUNT, 0, 0) == 0) {
         for (int k = 0; k < STYLE_COUNT; k++)
-            SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)STYLE_NAMES[k]);
-    SendMessageW(combo, CB_SETCURSEL, (WPARAM)s->style, 0);
+            SendMessageW(onCombo, CB_ADDSTRING, 0, (LPARAM)STYLE_NAMES[k]);
+        for (int k = 0; k < OFF_COUNT; k++)
+            SendMessageW(offCombo, CB_ADDSTRING, 0, (LPARAM)OFF_NAMES[k]);
+    }
+    SendMessageW(onCombo,  CB_SETCURSEL, (WPARAM)s->style, 0);
+    SendMessageW(offCombo, CB_SETCURSEL, (WPARAM)s->offStyle, 0);
     CheckDlgButton(d, IDC_AUTOSTART, autostart ? BST_CHECKED : BST_UNCHECKED);
     g_loading = FALSE;
     InvalidateRect(GetDlgItem(d, IDC_COLOR_ON), NULL, TRUE);
@@ -47,6 +51,8 @@ static void ReadControls(HWND d)
     }
     LRESULT sel = SendDlgItemMessageW(d, IDC_STYLE, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < STYLE_COUNT) g_edit.style = (int)sel;
+    sel = SendDlgItemMessageW(d, IDC_OFFSTYLE, CB_GETCURSEL, 0, 0);
+    if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;
 }
 
 static BOOL Apply(HWND d)
@@ -98,22 +104,26 @@ static void DrawSwatch(const DRAWITEMSTRUCT *di, COLORREF c)
     }
 }
 
-/* Draw each shown lock's on and off icon at real tray size. */
+/* Draw each shown lock's on and off icon at real tray size, on a strip
+ * coloured like the taskbar so the looks are judged in context. */
 static void DrawPreview(const DRAWITEMSTRUCT *di)
 {
-    FillRect(di->hDC, &di->rcItem, GetSysColorBrush(COLOR_BTNFACE));
+    BOOL   dark  = App_TaskbarIsDark();
+    HBRUSH strip = CreateSolidBrush(App_TaskbarColor());
+    FillRect(di->hDC, &di->rcItem, strip);
+    DeleteObject(strip);
     int s   = App_TrayIconSize();
     int gap = s / 4 + 1;
-    int x   = di->rcItem.left;
+    int x   = di->rcItem.left + gap * 2;
     int y   = di->rcItem.top + (di->rcItem.bottom - di->rcItem.top - s) / 2;
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_edit.lock[i].show) continue;
         const wchar_t *labels[2] = { g_edit.lock[i].on[0] ? g_edit.lock[i].on : LOCKS[i].defOn,
                                      g_edit.lock[i].off[0] ? g_edit.lock[i].off : LOCKS[i].defOff };
-        COLORREF bgs[2]    = { g_edit.onColor, g_edit.offColor };
-        int      styles[2] = { g_edit.style, STYLE_FLAT };
         for (int k = 0; k < 2; k++) {
-            HICON ic = Icon_Create(labels[k], bgs[k], g_edit.textColor, s, styles[k]);
+            HICON ic = k == 0
+                ? Icon_CreateOn(labels[0], g_edit.onColor, g_edit.textColor, s, g_edit.style, dark)
+                : Icon_CreateOff(labels[1], g_edit.offColor, g_edit.textColor, s, g_edit.offStyle, dark);
             if (ic) {
                 DrawIconEx(di->hDC, x, y, ic, s, s, 0, NULL, DI_NORMAL);
                 DestroyIcon(ic);
@@ -166,7 +176,7 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (g_loading) break;
         if ((id >= IDC_SHOW_BASE && id < IDC_SHOW_BASE + LOCK_COUNT && code == BN_CLICKED) ||
             (id >= IDC_ON_BASE && id < IDC_OFF_BASE + LOCK_COUNT && code == EN_CHANGE) ||
-            (id == IDC_STYLE && code == CBN_SELCHANGE)) {
+            ((id == IDC_STYLE || id == IDC_OFFSTYLE) && code == CBN_SELCHANGE)) {
             ReadControls(d);
             InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
             return TRUE;
