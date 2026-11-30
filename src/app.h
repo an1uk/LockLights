@@ -15,8 +15,12 @@ extern Settings  g_settings;
 /* Adopt new settings: save them, update autostart and the tray icons. */
 void App_Apply(const Settings *s, BOOL autostart);
 
-/* String from the string table (cached; never NULL). */
+/* String in the current UI language (cached; never NULL). Copy it
+ * before the next language change. */
 const wchar_t *App_Str(UINT id);
+
+/* Forget cached strings (after a language change). */
+void App_ClearStrings(void);
 
 /* Icon size (pixels) the taskbar currently uses for tray icons. */
 int App_TrayIconSize(void);

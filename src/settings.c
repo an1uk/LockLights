@@ -88,6 +88,7 @@ void Settings_Defaults(Settings *s)
     s->popup       = FALSE;
     s->combine     = FALSE;
     s->updateCheck = TRUE;
+    StringCchCopyW(s->lang, ARRAYSIZE(s->lang), L"auto");
     for (int i = 0; i < LOCK_COUNT; i++) {
         s->lock[i].show    = LOCKS[i].defShow;
         s->lock[i].hideOff = FALSE;
@@ -120,6 +121,7 @@ void Settings_Load(Settings *s)
     s->popup       = GetPrivateProfileIntW(L"General", L"Popup",       s->popup,       ini) != 0;
     s->combine     = GetPrivateProfileIntW(L"General", L"Combine",     s->combine,     ini) != 0;
     s->updateCheck = GetPrivateProfileIntW(L"General", L"CheckForUpdates", s->updateCheck, ini) != 0;
+    GetPrivateProfileStringW(L"General", L"Language", L"auto", s->lang, ARRAYSIZE(s->lang), ini);
     for (int i = 0; i < LOCK_COUNT; i++) {
         LockCfg *c = &s->lock[i];
         c->show    = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
@@ -138,12 +140,17 @@ static void EnsureIniFile(void)
     const wchar_t *ini = IniPath();
     if (g_iniDir[0])
         CreateDirectoryW(g_iniDir, NULL); /* fine if it already exists */
-    HANDLE h = CreateFileW(ini, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+    /* OPEN_ALWAYS + size check: an empty file (e.g. one created by hand
+     * to switch on portable mode) gets the marker too. */
+    HANDLE h = CreateFileW(ini, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, NULL);
     if (h != INVALID_HANDLE_VALUE) {
-        static const BYTE bom[2] = { 0xFF, 0xFE };
-        DWORD written;
-        WriteFile(h, bom, sizeof bom, &written, NULL);
+        LARGE_INTEGER size;
+        if (GetFileSizeEx(h, &size) && size.QuadPart == 0) {
+            static const BYTE bom[2] = { 0xFF, 0xFE };
+            DWORD written;
+            WriteFile(h, bom, sizeof bom, &written, NULL);
+        }
         CloseHandle(h);
     }
 }
@@ -164,6 +171,7 @@ BOOL Settings_Save(const Settings *s)
     WritePrivateProfileStringW(L"General", L"Popup",       s->popup       ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Combine",     s->combine     ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"CheckForUpdates", s->updateCheck ? L"1" : L"0", ini);
+    WritePrivateProfileStringW(L"General", L"Language", s->lang, ini);
     /* Remove keys from pre-release builds. */
     WritePrivateProfileStringW(L"General", L"Style", NULL, ini);
     WritePrivateProfileStringW(L"General", L"MatchLabelSize", NULL, ini);

@@ -22,6 +22,7 @@ typedef struct {
     BOOL     popup;       /* brief on-screen pop-up when a lock changes */
     BOOL     combine;     /* all indicators in one tray icon            */
     BOOL     updateCheck; /* check for a new version (weekly at most)   */
+    wchar_t  lang[12];    /* UI language code, or "auto"                */
     LockCfg  lock[LOCK_COUNT];
 } Settings;
 

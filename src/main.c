@@ -26,6 +26,7 @@
 #include "app.h"
 #include "icons.h"
 #include "osd.h"
+#include "lang.h"
 #include "theme.h"
 #include "update.h"
 #include "resource.h"
@@ -68,25 +69,52 @@ static BOOL     g_balloonIsUpdate;      /* clicking the balloon installs */
 
 /* ---- strings ----------------------------------------------------------- */
 
+static struct { UINT id; wchar_t *s; } g_strings[128];
+static int g_stringCount;
+
+/* Find string `id` in one language's string table. String tables are
+ * stored in blocks of 16 length-prefixed (not NUL-terminated) strings. */
+static const wchar_t *FindString(UINT id, LANGID lang, int *len)
+{
+    HRSRC r = FindResourceExW(g_hInst, (LPCWSTR)RT_STRING, MAKEINTRESOURCEW(id / 16 + 1), lang);
+    if (!r) return NULL;
+    const WCHAR *p = (const WCHAR *)LockResource(LoadResource(g_hInst, r));
+    if (!p) return NULL;
+    for (UINT i = 0; i < (id & 15); i++) p += 1 + *p;
+    *len = *p;
+    return *len ? p + 1 : NULL;
+}
+
 const wchar_t *App_Str(UINT id)
 {
-    static struct { UINT id; wchar_t *s; } cache[48];
-    static int count;
-    for (int i = 0; i < count; i++)
-        if (cache[i].id == id) return cache[i].s;
+    for (int i = 0; i < g_stringCount; i++)
+        if (g_strings[i].id == id) return g_strings[i].s;
 
-    const wchar_t *res = NULL;
-    int len = LoadStringW(g_hInst, id, (LPWSTR)&res, 0); /* read-only, not terminated */
+    /* The chosen language, else English. */
+    int len = 0;
+    const wchar_t *res = FindString(id, Lang_Current(), &len);
+    if (!res) res = FindString(id, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), &len);
+    if (!res) len = 0;
+
     wchar_t *s = HeapAlloc(GetProcessHeap(), 0, ((size_t)len + 1) * sizeof(wchar_t));
     if (!s) return L"";
     if (len > 0) memcpy(s, res, (size_t)len * sizeof(wchar_t));
-    s[len > 0 ? len : 0] = 0;
-    if (count < (int)ARRAYSIZE(cache)) {
-        cache[count].id = id;
-        cache[count].s  = s;
-        count++;
+    s[len] = 0;
+    if (g_stringCount < (int)ARRAYSIZE(g_strings)) {
+        g_strings[g_stringCount].id = id;
+        g_strings[g_stringCount].s  = s;
+        g_stringCount++;
     }
     return s;
+}
+
+void App_ClearStrings(void)
+{
+    /* Callers copy strings straight away (into controls, menus, tips),
+     * so nothing still points at these. */
+    for (int i = 0; i < g_stringCount; i++)
+        HeapFree(GetProcessHeap(), 0, g_strings[i].s);
+    g_stringCount = 0;
 }
 
 /* ---- taskbar and theme ------------------------------------------------- */
@@ -474,6 +502,7 @@ static void Rebuild(void)
 
 void App_Apply(const Settings *s, BOOL autostart)
 {
+    if (lstrcmpiW(s->lang, g_settings.lang) != 0) Lang_Set(s->lang);
     g_settings = *s;
     Settings_Save(&g_settings);
     if (autostart != Autostart_IsEnabled())
@@ -736,6 +765,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     RegisterApplicationRestart(L"", RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT);
 
     Settings_Load(&g_settings);
+    Lang_Set(g_settings.lang);
     Autostart_Repair();
     Theme_UpdateMenus();
 

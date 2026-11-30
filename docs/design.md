@@ -109,8 +109,20 @@ hardware-only and invisible to Windows).
   installer's silent-mode `[Run]` entry starts it again with `--startup`,
   which does nothing if a copy is already running. Portable copies open
   the release page instead.
-- **Strings** are in a resource string table (`App_Str` caches them) so the
-  app can be translated without code changes.
+- **Languages**: every UI string, including all dialog labels (which are
+  set at runtime, not taken from the dialog templates), lives in
+  per-language `STRINGTABLE`s in `src/lang/<code>.rc`, compiled as UTF-8
+  (`windres -c 65001`). `App_Str` looks up the chosen language's block
+  directly with `FindResourceEx`, falls back to English for anything a
+  translation leaves out, and caches the result. "Automatic" maps Windows'
+  display language onto the available translations (Chinese picks
+  Simplified or Traditional by region). The strings add about 80 KB to the
+  exe but no memory, since only the chosen language's pages are read.
+  Changing the language takes effect immediately, including in the open
+  Settings window.
+- **Preview**: Settings shows the icons on both a light and a dark taskbar
+  strip, with the user's own marked, so the looks can be judged in both
+  modes whatever theme the window uses (one strip in high contrast).
 - **The letter is the anchor**: every look shares one full-size square and
   one label area, so the letter is the same size in every style. Effects
   work around it: Glow is an inner bloom along the edge that spills into
@@ -157,6 +169,7 @@ pinned actions current. See [publishing.md](publishing.md).
 
 ## Measured (v1.0.0, Windows 11, LLVM-MinGW)
 
-- Exe: about 89 KB (x64) and 86 KB (ARM64).
+- Exe: about 180 KB (x64) and 178 KB (ARM64), of which about 80 KB is the
+  22 languages' text.
 - Memory: working set about 0.6-2.5 MB, private about 1.7-2.5 MB.
 - CPU: no measurable increase over 60 s idle.

@@ -1,10 +1,10 @@
 #pragma once
 
 #define APP_VER_MAJOR   1
-#define APP_VER_MINOR   2
+#define APP_VER_MINOR   3
 #define APP_VER_PATCH   0
 #ifndef APP_VERSION     /* test builds may override, e.g. to exercise updates */
-#define APP_VERSION     "1.2.0"
+#define APP_VERSION     "1.3.0"
 #endif
 
 #define IDI_APP         1
@@ -36,6 +36,19 @@
 #define IDC_UPDATES     1061
 #define IDC_HDR_BASE    1070   /* + 0..3: section headings (bold) */
 
+/* Labels (given ids so their text can be translated). */
+#define IDC_LBL_SHOW     1090
+#define IDC_LBL_ONLABEL  1091
+#define IDC_LBL_OFFLABEL 1092
+#define IDC_LBL_HIDE     1093
+#define IDC_LBL_ON       1094
+#define IDC_LBL_OFF      1095
+#define IDC_LBL_TEXT     1096
+#define IDC_LBL_ONSTYLE  1097
+#define IDC_LBL_OFFSTYLE 1098
+#define IDC_LBL_LANGUAGE 1099
+#define IDC_LANGUAGE     1100
+
 /* About window. */
 #define IDC_ABOUT_ICON    1080
 #define IDC_ABOUT_TITLE   1081
@@ -50,9 +63,11 @@
 #define IDM_EXIT            2003
 #define IDM_UPDATE_CHECK    2004
 #define IDM_UPDATE_INSTALL  2005
-#define IDM_PRESET_BASE 2100   /* + preset index */
+#define IDM_PRESET_BASE     2100   /* + preset index */
 
-/* String table. */
+/* ---- string table (src/lang/<code>.rc) -----------------------------------
+ * Strings are grouped in blocks of 16 by id; keep ids stable so existing
+ * translations stay valid. */
 #define IDS_LOCK_BASE       100   /* + lock index: lock names        */
 #define IDS_ON              200
 #define IDS_OFF             201
@@ -67,6 +82,11 @@
 #define IDS_ABOUT_TEXT      221
 #define IDS_ABOUT_FOOTER    222
 #define IDS_ABOUT_VERSION   223   /* "Version %s" */
+#define IDS_ABOUT_KOFI      224
+#define IDS_NEED_ONE        230
+#define IDS_STYLE_BASE      240   /* + STYLE_*: on-style names       */
+#define IDS_OFFSTYLE_BASE   250   /* + OFF_*:   off-style names      */
+#define IDS_PRESET_BASE     260   /* + preset index                  */
 #define IDS_UPDATE_TITLE              270
 #define IDS_UPDATE_AVAILABLE          271   /* %s = version */
 #define IDS_UPDATE_AVAILABLE_PORTABLE 272   /* %s = version */
@@ -74,7 +94,36 @@
 #define IDS_UPDATE_FAILED             274
 #define IDS_UPDATE_DOWNLOAD_FAILED    275
 #define IDS_UPDATE_DOWNLOADING        276   /* %s = version */
-#define IDS_NEED_ONE        230
-#define IDS_STYLE_BASE      240   /* + STYLE_*: on-style names       */
-#define IDS_OFFSTYLE_BASE   250   /* + OFF_*:   off-style names      */
-#define IDS_PRESET_BASE     260   /* + preset index                  */
+
+/* Settings window text. */
+#define IDS_DLG_TITLE       300
+#define IDS_HDR_INDICATORS  301
+#define IDS_HDR_APPEARANCE  302
+#define IDS_HDR_BEHAVIOUR   303
+#define IDS_HDR_PREVIEW     304
+#define IDS_COL_SHOW        305
+#define IDS_COL_ON          306
+#define IDS_COL_OFF         307
+#define IDS_COL_HIDE        308
+#define IDS_LBL_ON          309
+#define IDS_LBL_OFF         310
+#define IDS_LBL_TEXT        311
+#define IDS_BTN_PRESETS     312
+#define IDS_LBL_ONSTYLE     313
+#define IDS_LBL_OFFSTYLE    314
+#define IDS_CHK_CLICK       315
+#define IDS_CHK_POPUP       316
+#define IDS_CHK_COMBINE     317
+#define IDS_CHK_STARTUP     318
+#define IDS_CHK_UPDATES     319
+#define IDS_LINK_TOGGLEKEYS 320
+#define IDS_LBL_LANGUAGE    321
+#define IDS_LANG_AUTO       322
+#define IDS_LINK_ABOUT      323
+#define IDS_BTN_RESET       324
+#define IDS_BTN_OK          325
+#define IDS_BTN_CANCEL      326
+#define IDS_BTN_APPLY       327
+#define IDS_PREVIEW_LIGHT   328
+#define IDS_PREVIEW_DARK    329
+#define IDS_PREVIEW_YOURS   330   /* "%s (yours)" */

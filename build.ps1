@@ -44,7 +44,8 @@ Write-Host "Compiler ($Arch): $cc"
 $resObj = Join-Path $out 'LockLights.res.o'
 Push-Location $src
 try {
-    & $windres -I . -I ..\res -O coff -i LockLights.rc -o $resObj
+    # -c 65001: the translations in lang\*.rc are UTF-8.
+    & $windres -c 65001 -I . -I ..\res -O coff -i LockLights.rc -o $resObj
     if ($LASTEXITCODE) { throw "windres failed" }
 } finally { Pop-Location }
 

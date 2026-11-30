@@ -6,8 +6,10 @@
 #include <commdlg.h>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <strsafe.h>
 #include "app.h"
 #include "icons.h"
+#include "lang.h"
 #include "theme.h"
 #include "resource.h"
 
@@ -58,6 +60,15 @@ static BOOL ThemeMessage(HWND d, UINT msg, WPARAM wp, LPARAM lp, INT_PTR *ret)
     return TRUE;
 }
 
+/* A SysLink's text: the translated words wrapped in a link. */
+static void SetLinkText(HWND d, int id, const wchar_t *href, const wchar_t *text)
+{
+    wchar_t buf[512];
+    if (href) StringCchPrintfW(buf, ARRAYSIZE(buf), L"<a href=\"%s\">%s</a>", href, text);
+    else      StringCchPrintfW(buf, ARRAYSIZE(buf), L"<a>%s</a>", text);
+    SetDlgItemTextW(d, id, buf);
+}
+
 static void OpenLink(const NMHDR *nh)
 {
     const NMLINK *nl = (const NMLINK *)nh;
@@ -85,10 +96,14 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (titleFont) SendDlgItemMessageW(d, IDC_ABOUT_TITLE, WM_SETFONT, (WPARAM)titleFont, TRUE);
 
         wchar_t version[64];
-        wsprintfW(version, App_Str(IDS_ABOUT_VERSION), L"" APP_VERSION);
+        StringCchPrintfW(version, ARRAYSIZE(version), App_Str(IDS_ABOUT_VERSION), L"" APP_VERSION);
+        SetWindowTextW(d, App_Str(IDS_ABOUT_TITLE));
         SetDlgItemTextW(d, IDC_ABOUT_VERSION, version);
         SetDlgItemTextW(d, IDC_ABOUT_TEXT, App_Str(IDS_ABOUT_TEXT));
         SetDlgItemTextW(d, IDC_ABOUT_FOOTER, App_Str(IDS_ABOUT_FOOTER));
+        SetDlgItemTextW(d, IDOK, App_Str(IDS_BTN_OK));
+        SetLinkText(d, IDC_LINK_GITHUB, APP_URL, L"github.com/an1uk/LockLights");
+        SetLinkText(d, IDC_LINK_KOFI, L"https://ko-fi.com/an1uk", App_Str(IDS_ABOUT_KOFI));
         Theme_ApplyDialog(d);
         SetForegroundWindow(d);
         return TRUE;
@@ -128,6 +143,39 @@ void App_ShowAbout(HWND owner)
 
 /* ---- Settings window ----------------------------------------------------- */
 
+/* Every fixed label, so the window can be shown in any language. */
+static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
+    { IDC_HDR_BASE + 0, IDS_HDR_INDICATORS }, { IDC_HDR_BASE + 1, IDS_HDR_APPEARANCE },
+    { IDC_HDR_BASE + 2, IDS_HDR_BEHAVIOUR },  { IDC_HDR_BASE + 3, IDS_HDR_PREVIEW },
+    { IDC_LBL_SHOW, IDS_COL_SHOW },  { IDC_LBL_ONLABEL, IDS_COL_ON },
+    { IDC_LBL_OFFLABEL, IDS_COL_OFF }, { IDC_LBL_HIDE, IDS_COL_HIDE },
+    { IDC_LBL_ON, IDS_LBL_ON }, { IDC_LBL_OFF, IDS_LBL_OFF }, { IDC_LBL_TEXT, IDS_LBL_TEXT },
+    { IDC_PRESETS, IDS_BTN_PRESETS },
+    { IDC_LBL_ONSTYLE, IDS_LBL_ONSTYLE }, { IDC_LBL_OFFSTYLE, IDS_LBL_OFFSTYLE },
+    { IDC_CLICKTOGGLE, IDS_CHK_CLICK }, { IDC_POPUP, IDS_CHK_POPUP },
+    { IDC_COMBINE, IDS_CHK_COMBINE },   { IDC_AUTOSTART, IDS_CHK_STARTUP },
+    { IDC_UPDATES, IDS_CHK_UPDATES },   { IDC_LBL_LANGUAGE, IDS_LBL_LANGUAGE },
+    { IDC_RESET, IDS_BTN_RESET }, { IDOK, IDS_BTN_OK },
+    { IDCANCEL, IDS_BTN_CANCEL }, { IDC_APPLY, IDS_BTN_APPLY },
+};
+
+static void SetSettingsText(HWND d)
+{
+    SetWindowTextW(d, App_Str(IDS_DLG_TITLE));
+    for (size_t k = 0; k < ARRAYSIZE(SETTINGS_TEXT); k++)
+        SetDlgItemTextW(d, SETTINGS_TEXT[k].ctl, App_Str(SETTINGS_TEXT[k].str));
+    SetLinkText(d, IDC_TOGGLEKEYS, NULL, App_Str(IDS_LINK_TOGGLEKEYS));
+    SetLinkText(d, IDC_ABOUT, NULL, App_Str(IDS_LINK_ABOUT));
+}
+
+static void FillCombo(HWND combo, UINT firstStr, int count, int sel)
+{
+    SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    for (int k = 0; k < count; k++)
+        SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)App_Str(firstStr + (UINT)k));
+    SendMessageW(combo, CB_SETCURSEL, (WPARAM)sel, 0);
+}
+
 static void LoadControls(HWND d, const Settings *s, BOOL autostart)
 {
     g_loading = TRUE;
@@ -140,15 +188,19 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
         SetDlgItemTextW(d, IDC_ON_BASE + i,  s->lock[i].on);
         SetDlgItemTextW(d, IDC_OFF_BASE + i, s->lock[i].off);
     }
-    HWND onCombo = GetDlgItem(d, IDC_STYLE), offCombo = GetDlgItem(d, IDC_OFFSTYLE);
-    if (SendMessageW(onCombo, CB_GETCOUNT, 0, 0) == 0) {
-        for (int k = 0; k < STYLE_COUNT; k++)
-            SendMessageW(onCombo, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_STYLE_BASE + (UINT)k));
-        for (int k = 0; k < OFF_COUNT; k++)
-            SendMessageW(offCombo, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_OFFSTYLE_BASE + (UINT)k));
+    FillCombo(GetDlgItem(d, IDC_STYLE),    IDS_STYLE_BASE,    STYLE_COUNT, s->style);
+    FillCombo(GetDlgItem(d, IDC_OFFSTYLE), IDS_OFFSTYLE_BASE, OFF_COUNT,   s->offStyle);
+
+    /* Language: "Automatic" then each language by its own name. */
+    HWND lang = GetDlgItem(d, IDC_LANGUAGE);
+    SendMessageW(lang, CB_RESETCONTENT, 0, 0);
+    SendMessageW(lang, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_LANG_AUTO));
+    int langSel = 0;
+    for (int k = 0; k < LANG_COUNT; k++) {
+        SendMessageW(lang, CB_ADDSTRING, 0, (LPARAM)LANGS[k].name);
+        if (lstrcmpiW(s->lang, LANGS[k].code) == 0) langSel = k + 1;
     }
-    SendMessageW(onCombo,  CB_SETCURSEL, (WPARAM)s->style, 0);
-    SendMessageW(offCombo, CB_SETCURSEL, (WPARAM)s->offStyle, 0);
+    SendMessageW(lang, CB_SETCURSEL, (WPARAM)langSel, 0);
     Check(d, IDC_CLICKTOGGLE, s->clickToggle);
     Check(d, IDC_POPUP,       s->popup);
     Check(d, IDC_COMBINE,     s->combine);
@@ -178,6 +230,9 @@ static void ReadControls(HWND d)
     g_edit.popup       = Checked(d, IDC_POPUP);
     g_edit.combine     = Checked(d, IDC_COMBINE);
     g_edit.updateCheck = Checked(d, IDC_UPDATES);
+    sel = SendDlgItemMessageW(d, IDC_LANGUAGE, CB_GETCURSEL, 0, 0);
+    StringCchCopyW(g_edit.lang, ARRAYSIZE(g_edit.lang),
+                   sel > 0 && sel <= LANG_COUNT ? LANGS[sel - 1].code : L"auto");
 }
 
 static BOOL Apply(HWND d)
@@ -190,7 +245,13 @@ static BOOL Apply(HWND d)
         return FALSE;
     }
     Settings_Sanitize(&g_edit);
+    BOOL langChanged = lstrcmpiW(g_edit.lang, g_settings.lang) != 0;
     App_Apply(&g_edit, Checked(d, IDC_AUTOSTART));
+    if (langChanged) {
+        /* Switch the open window to the new language straight away. */
+        SetSettingsText(d);
+        Theme_ApplyDialog(d);
+    }
     LoadControls(d, &g_edit, Autostart_IsEnabled()); /* show sanitised values */
     return TRUE;
 }
@@ -276,21 +337,10 @@ static void DrawIconAt(HDC dc, HICON ic, int *x, int y, int s, int gap)
     *x += s + gap;
 }
 
-/* Draw the icons at real tray size, on and off, on a strip coloured like
- * the taskbar so the looks are judged in context. */
-static void DrawPreview(const DRAWITEMSTRUCT *di)
+/* Draw the icons at real tray size, on and off, across one strip. */
+static void DrawStripIcons(HDC dc, const IconLook *lk, int x, int y, int s)
 {
-    HBRUSH strip = CreateSolidBrush(App_TaskbarColor());
-    FillRect(di->hDC, &di->rcItem, strip);
-    DeleteObject(strip);
-
-    IconLook lk;
-    App_GetLook(&g_edit, &lk);
-    int s   = App_TrayIconSize();
     int gap = s / 4 + 1;
-    int x   = di->rcItem.left + gap * 2;
-    int y   = di->rcItem.top + (di->rcItem.bottom - di->rcItem.top - s) / 2;
-
     const wchar_t *onL[LOCK_COUNT], *offL[LOCK_COUNT];
     int n = 0;
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -304,17 +354,84 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
         /* Combined icon: all on, then all off. */
         BOOL allOn[LOCK_COUNT]  = { TRUE, TRUE, TRUE, TRUE, TRUE };
         BOOL allOff[LOCK_COUNT] = { FALSE, FALSE, FALSE, FALSE, FALSE };
-        DrawIconAt(di->hDC, Icon_CreateCombined(&lk, n, onL, offL, allOn, s), &x, y, s, gap);
-        DrawIconAt(di->hDC, Icon_CreateCombined(&lk, n, onL, offL, allOff, s), &x, y, s, gap);
+        DrawIconAt(dc, Icon_CreateCombined(lk, n, onL, offL, allOn, s), &x, y, s, gap);
+        DrawIconAt(dc, Icon_CreateCombined(lk, n, onL, offL, allOff, s), &x, y, s, gap);
         return;
     }
     for (int k = 0; k < n; k++) {
         HICON on, off;
-        Icon_CreatePair(&lk, onL[k], offL[k], s, &on, &off);
-        DrawIconAt(di->hDC, on,  &x, y, s, gap);
-        DrawIconAt(di->hDC, off, &x, y, s, gap);
+        Icon_CreatePair(lk, onL[k], offL[k], s, &on, &off);
+        DrawIconAt(dc, on,  &x, y, s, gap);
+        DrawIconAt(dc, off, &x, y, s, gap);
         x += gap * 3;
     }
+}
+
+/* Preview: a light and a dark taskbar strip, each labelled, with the
+ * user's own taskbar marked, so the looks can be judged in both modes
+ * whatever theme this window uses. High contrast shows one strip in the
+ * system colours. */
+static void DrawPreview(const DRAWITEMSTRUCT *di)
+{
+    HDC  dc = di->hDC;
+    RECT rc = di->rcItem;
+    FillRect(dc, &rc, GetSysColorBrush(COLOR_BTNFACE));
+    if (Theme_IsDark()) {
+        HBRUSH b = CreateSolidBrush(Theme_Background());
+        FillRect(dc, &rc, b);
+        DeleteObject(b);
+    }
+
+    IconLook lk;
+    App_GetLook(&g_edit, &lk);
+    int  s        = App_TrayIconSize();
+    BOOL hc       = App_HighContrast();
+    BOOL yoursDark = App_TaskbarIsDark();
+    int  strips   = hc ? 1 : 2;
+    int  rowH     = (rc.bottom - rc.top - (strips - 1) * 2) / strips;
+
+    HGDIOBJ of = SelectObject(dc, (HFONT)SendMessageW(GetParent(di->hwndItem), WM_GETFONT, 0, 0));
+    SetBkMode(dc, TRANSPARENT);
+
+    /* Labels: measure both so the icons line up. */
+    wchar_t labels[2][96];
+    int labelW = 0;
+    for (int k = 0; k < strips; k++) {
+        BOOL dark = hc ? yoursDark : (k == 1);
+        const wchar_t *name = hc ? L"" : App_Str(dark ? IDS_PREVIEW_DARK : IDS_PREVIEW_LIGHT);
+        if (!hc && dark == yoursDark)
+            StringCchPrintfW(labels[k], ARRAYSIZE(labels[k]), App_Str(IDS_PREVIEW_YOURS), name);
+        else
+            StringCchCopyW(labels[k], ARRAYSIZE(labels[k]), name);
+        SIZE ts = { 0, 0 };
+        GetTextExtentPoint32W(dc, labels[k], (int)wcslen(labels[k]), &ts);
+        if (ts.cx > labelW) labelW = ts.cx;
+    }
+
+    for (int k = 0; k < strips; k++) {
+        BOOL dark = hc ? yoursDark : (k == 1);
+        RECT strip = { rc.left, rc.top + k * (rowH + 2), rc.right, rc.top + k * (rowH + 2) + rowH };
+        COLORREF bg = hc ? App_TaskbarColor()
+                    : dark ? (yoursDark ? App_TaskbarColor() : RGB(0x20, 0x20, 0x20))
+                           : (yoursDark ? RGB(0xEE, 0xEE, 0xEE) : App_TaskbarColor());
+        HBRUSH b = CreateSolidBrush(bg);
+        FillRect(dc, &strip, b);
+        DeleteObject(b);
+        /* Hairline edge, so a strip matching the window still reads as one. */
+        HBRUSH edge = CreateSolidBrush(Theme_IsDark() ? RGB(0x4A, 0x4A, 0x4A) : RGB(0xC8, 0xC8, 0xC8));
+        FrameRect(dc, &strip, edge);
+        DeleteObject(edge);
+
+        int pad = s / 2;
+        RECT tr = { strip.left + pad, strip.top, strip.left + pad + labelW, strip.bottom };
+        SetTextColor(dc, hc ? GetSysColor(COLOR_WINDOWTEXT) : dark ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x1A, 0x1A, 0x1A));
+        DrawTextW(dc, labels[k], -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+
+        lk.darkTaskbar = dark;
+        int x = tr.right + (labelW ? pad : 0);
+        DrawStripIcons(dc, &lk, x, strip.top + (rowH - s) / 2, s);
+    }
+    SelectObject(dc, of);
 }
 
 static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
@@ -337,6 +454,7 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (g_headingFont)
             for (int k = 0; k < HEADING_COUNT; k++)
                 SendDlgItemMessageW(d, IDC_HDR_BASE + k, WM_SETFONT, (WPARAM)g_headingFont, TRUE);
+        SetSettingsText(d);
         LoadControls(d, &g_edit, Autostart_IsEnabled());
         Theme_ApplyDialog(d);
         SetForegroundWindow(d);
