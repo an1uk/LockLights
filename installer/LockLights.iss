@@ -52,6 +52,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\LockLights.exe"; Description: "Start LockLights now"; Flags: nowait postinstall skipifsilent
+; Silent installs are how LockLights updates itself: start it again afterwards.
+; --startup does nothing if a copy is already running.
+Filename: "{app}\LockLights.exe"; Parameters: "--startup"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 ; Ask a running copy to close (waits up to 5 s) so its files can be removed.

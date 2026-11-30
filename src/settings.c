@@ -84,9 +84,10 @@ void Settings_Defaults(Settings *s)
     s->textColor = DEFAULT_TEXT_COLOR;
     s->style     = STYLE_LIT;
     s->offStyle  = OFF_UNLIT;
-    s->clickToggle = TRUE;
+    s->clickToggle = FALSE;
     s->popup       = FALSE;
     s->combine     = FALSE;
+    s->updateCheck = TRUE;
     for (int i = 0; i < LOCK_COUNT; i++) {
         s->lock[i].show    = LOCKS[i].defShow;
         s->lock[i].hideOff = FALSE;
@@ -118,6 +119,7 @@ void Settings_Load(Settings *s)
     s->clickToggle = GetPrivateProfileIntW(L"General", L"ClickToggle", s->clickToggle, ini) != 0;
     s->popup       = GetPrivateProfileIntW(L"General", L"Popup",       s->popup,       ini) != 0;
     s->combine     = GetPrivateProfileIntW(L"General", L"Combine",     s->combine,     ini) != 0;
+    s->updateCheck = GetPrivateProfileIntW(L"General", L"CheckForUpdates", s->updateCheck, ini) != 0;
     for (int i = 0; i < LOCK_COUNT; i++) {
         LockCfg *c = &s->lock[i];
         c->show    = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
@@ -128,15 +130,14 @@ void Settings_Load(Settings *s)
     Settings_Sanitize(s);
 }
 
-BOOL Settings_Save(const Settings *s)
+/* Create the INI file if needed. The profile API writes an ANSI file
+ * unless the file already starts with a UTF-16 byte-order mark, so create
+ * it that way to keep non-ASCII labels (e.g. arrows) intact. */
+static void EnsureIniFile(void)
 {
     const wchar_t *ini = IniPath();
     if (g_iniDir[0])
         CreateDirectoryW(g_iniDir, NULL); /* fine if it already exists */
-
-    /* The profile API writes an ANSI file unless the file already starts
-     * with a UTF-16 byte-order mark, so create it that way to keep
-     * non-ASCII labels (e.g. arrows) intact. */
     HANDLE h = CreateFileW(ini, GENERIC_WRITE, 0, NULL, CREATE_NEW,
                            FILE_ATTRIBUTE_NORMAL, NULL);
     if (h != INVALID_HANDLE_VALUE) {
@@ -145,6 +146,12 @@ BOOL Settings_Save(const Settings *s)
         WriteFile(h, bom, sizeof bom, &written, NULL);
         CloseHandle(h);
     }
+}
+
+BOOL Settings_Save(const Settings *s)
+{
+    const wchar_t *ini = IniPath();
+    EnsureIniFile();
 
     WriteColor(L"OnColor",   s->onColor);
     WriteColor(L"OffColor",  s->offColor);
@@ -156,6 +163,7 @@ BOOL Settings_Save(const Settings *s)
     WritePrivateProfileStringW(L"General", L"ClickToggle", s->clickToggle ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Popup",       s->popup       ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Combine",     s->combine     ? L"1" : L"0", ini);
+    WritePrivateProfileStringW(L"General", L"CheckForUpdates", s->updateCheck ? L"1" : L"0", ini);
     /* Remove keys from pre-release builds. */
     WritePrivateProfileStringW(L"General", L"Style", NULL, ini);
     WritePrivateProfileStringW(L"General", L"MatchLabelSize", NULL, ini);
@@ -168,6 +176,21 @@ BOOL Settings_Save(const Settings *s)
         ok &= WritePrivateProfileStringW(LOCKS[i].key, L"OffLabel", c->off, ini);
     }
     return ok;
+}
+
+LONGLONG Settings_GetLastUpdateCheck(void)
+{
+    wchar_t b[32];
+    GetPrivateProfileStringW(L"General", L"LastUpdateCheck", L"0", b, ARRAYSIZE(b), IniPath());
+    return _wcstoi64(b, NULL, 10);
+}
+
+void Settings_SetLastUpdateCheck(LONGLONG when)
+{
+    EnsureIniFile();
+    wchar_t b[32];
+    StringCchPrintfW(b, ARRAYSIZE(b), L"%lld", when);
+    WritePrivateProfileStringW(L"General", L"LastUpdateCheck", b, IniPath());
 }
 
 /* ---- Start with Windows ------------------------------------------------ */

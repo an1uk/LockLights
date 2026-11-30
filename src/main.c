@@ -26,6 +26,8 @@
 #include "app.h"
 #include "icons.h"
 #include "osd.h"
+#include "theme.h"
+#include "update.h"
 #include "resource.h"
 
 #define WND_CLASS     L"LockLightsWnd"
@@ -36,11 +38,14 @@
 #define TIMER_REFRESH 1   /* one-shot: read lock states shortly after an event */
 #define TIMER_RETRY   2   /* retry adding tray icons if Explorer is not ready  */
 #define TIMER_POLL    3   /* fallback only: Raw Input could not be registered  */
+#define TIMER_UPDATE  4   /* is a weekly update check due? (only if enabled)   */
 
-#define REFRESH_DELAY_MS 30
-#define RETRY_DELAY_MS   2000
-#define RETRY_MAX        30
-#define POLL_MS          1000
+#define REFRESH_DELAY_MS   30
+#define RETRY_DELAY_MS     2000
+#define RETRY_MAX          30
+#define POLL_MS            1000
+#define UPDATE_FIRST_MS    (2 * 60 * 1000)        /* not right at logon */
+#define UPDATE_EVERY_MS    (6 * 60 * 60 * 1000)   /* look again every 6 h */
 
 HINSTANCE g_hInst;
 Settings  g_settings;
@@ -59,6 +64,7 @@ static int      g_cellLock[LOCK_COUNT]; /* combined: lock shown in each cell   *
 static int      g_cellCount, g_cols, g_rows;
 static int      g_retries;
 static HWINEVENTHOOK g_fgHook;
+static BOOL     g_balloonIsUpdate;      /* clicking the balloon installs */
 
 /* ---- strings ----------------------------------------------------------- */
 
@@ -161,6 +167,13 @@ void App_GetLook(const Settings *s, IconLook *lk)
 }
 
 /* ---- icons ------------------------------------------------------------- */
+
+static void App_Exit(void)
+{
+    Dialog_Close();
+    Osd_Close();
+    DestroyWindow(g_hwnd);
+}
 
 static BOOL Visible(int i)
 {
@@ -319,6 +332,82 @@ static void TrayUpdateAll(void)
     }
 }
 
+/* Show a Windows notification from one of our tray icons. */
+static void ShowBalloon(const wchar_t *text, BOOL isUpdateOffer)
+{
+    UINT id = (UINT)-1;
+    if (g_settings.combine) {
+        if (g_combinedAdded) id = COMBINED_ID;
+    } else {
+        for (int i = 0; i < LOCK_COUNT && id == (UINT)-1; i++)
+            if (g_added[i] && Visible(i)) id = (UINT)i;
+        for (int i = 0; i < LOCK_COUNT && id == (UINT)-1; i++)
+            if (g_added[i]) id = (UINT)i;
+    }
+    if (id == (UINT)-1) return;
+
+    NOTIFYICONDATAW nid;
+    InitNid(&nid, id);
+    nid.uFlags      = NIF_INFO;
+    nid.dwInfoFlags = NIIF_INFO;
+    StringCchCopyW(nid.szInfoTitle, ARRAYSIZE(nid.szInfoTitle), App_Str(IDS_UPDATE_TITLE));
+    StringCchCopyW(nid.szInfo, ARRAYSIZE(nid.szInfo), text);
+    g_balloonIsUpdate = isUpdateOffer;
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+/* Start or stop the (at most weekly) automatic update checks. */
+static void ScheduleUpdates(void)
+{
+    if (g_settings.updateCheck) SetTimer(g_hwnd, TIMER_UPDATE, UPDATE_FIRST_MS, NULL);
+    else                        KillTimer(g_hwnd, TIMER_UPDATE);
+}
+
+/* Act on an offered update: install it, or open the release page for a
+ * portable copy. */
+static void TakeUpdate(void)
+{
+    if (!Update_Latest()[0]) return;
+    if (Update_IsInstalledCopy()) {
+        wchar_t text[128];
+        StringCchPrintfW(text, ARRAYSIZE(text), App_Str(IDS_UPDATE_DOWNLOADING), Update_Latest());
+        ShowBalloon(text, FALSE);
+        Update_Download(g_hwnd);
+    } else {
+        Update_OpenReleasePage();
+    }
+}
+
+static void UpdateResult(int code, BOOL manual)
+{
+    wchar_t text[256];
+    switch (code) {
+    case UPD_AVAILABLE:
+        StringCchPrintfW(text, ARRAYSIZE(text),
+                         App_Str(Update_IsInstalledCopy() ? IDS_UPDATE_AVAILABLE : IDS_UPDATE_AVAILABLE_PORTABLE),
+                         Update_Latest());
+        ShowBalloon(text, TRUE);
+        break;
+    case UPD_LATEST:
+        if (manual) {
+            StringCchPrintfW(text, ARRAYSIZE(text), App_Str(IDS_UPDATE_LATEST), L"" APP_VERSION);
+            ShowBalloon(text, FALSE);
+        }
+        break;
+    case UPD_FAILED:
+        if (manual) ShowBalloon(App_Str(IDS_UPDATE_FAILED), FALSE);
+        break;
+    case UPD_READY:
+        /* The installer replaces the exe and starts LockLights again. */
+        if (Update_RunInstaller()) App_Exit();
+        else ShowBalloon(App_Str(IDS_UPDATE_DOWNLOAD_FAILED), FALSE);
+        break;
+    case UPD_DOWNLOAD_FAILED:
+        ShowBalloon(App_Str(IDS_UPDATE_DOWNLOAD_FAILED), FALSE);
+        break;
+    }
+}
+
 /* Which lock a click on the combined icon was aimed at, or -1. */
 static int CombinedHit(int x, int y)
 {
@@ -390,13 +479,7 @@ void App_Apply(const Settings *s, BOOL autostart)
     if (autostart != Autostart_IsEnabled())
         Autostart_Set(autostart);
     Rebuild();
-}
-
-static void App_Exit(void)
-{
-    Dialog_Close();
-    Osd_Close();
-    DestroyWindow(g_hwnd);
+    ScheduleUpdates();
 }
 
 /* ---- UI ---------------------------------------------------------------- */
@@ -419,61 +502,14 @@ void App_InitLinkControl(void)
     }
 }
 
-static HRESULT CALLBACK AboutCallback(HWND h, UINT note, WPARAM wp, LPARAM lp, LONG_PTR ref)
-{
-    (void)wp; (void)ref;
-    if (note == TDN_HYPERLINK_CLICKED) {
-        const wchar_t *url = (const wchar_t *)lp;
-        /* Only ever open our own web links. */
-        if (wcsncmp(url, L"https://", 8) == 0)
-            ShellExecuteW(h, L"open", url, NULL, NULL, SW_SHOWNORMAL);
-    }
-    return S_OK;
-}
-
-void App_ShowAbout(HWND owner)
-{
-    static BOOL open;
-    if (open) return;
-    open = TRUE;
-
-    wchar_t content[1024];
-    StringCchPrintfW(content, ARRAYSIZE(content),
-                     L"%s\n\n<a href=\"" APP_URL L"\">github.com/an1uk/LockLights</a>",
-                     App_Str(IDS_ABOUT_TEXT));
-
-    typedef HRESULT (WINAPI *TaskDialogFn)(const TASKDIALOGCONFIG *, int *, int *, BOOL *);
-    TaskDialogFn td = (TaskDialogFn)(void (*)(void))ComctlProc("TaskDialogIndirect");
-    if (td) {
-        TASKDIALOGCONFIG tc;
-        ZeroMemory(&tc, sizeof tc);
-        tc.cbSize             = sizeof tc;
-        tc.hwndParent         = owner;
-        tc.hInstance          = g_hInst;
-        tc.dwFlags            = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION |
-                                (owner ? TDF_POSITION_RELATIVE_TO_WINDOW : 0);
-        tc.dwCommonButtons    = TDCBF_OK_BUTTON;
-        tc.pszWindowTitle     = App_Str(IDS_ABOUT_TITLE);
-        tc.pszMainIcon        = MAKEINTRESOURCEW(IDI_APP);
-        tc.pszMainInstruction = L"LockLights " APP_VERSION;
-        tc.pszContent         = content;
-        tc.pszFooter          = App_Str(IDS_ABOUT_FOOTER);
-        tc.pfCallback         = AboutCallback;
-        td(&tc, NULL, NULL, NULL);
-    } else {
-        /* No TaskDialog (should not happen on Windows 10+): plain text. */
-        MessageBoxW(owner, L"LockLights " APP_VERSION L"\n\n" APP_URL,
-                    App_Str(IDS_ABOUT_TITLE), MB_OK | MB_ICONINFORMATION);
-    }
-    open = FALSE;
-}
-
 static void Command(UINT cmd)
 {
     switch (cmd) {
-    case IDM_SETTINGS: Dialog_Show(); break;
-    case IDM_ABOUT:    App_ShowAbout(NULL); break;
-    case IDM_EXIT:     App_Exit(); break;
+    case IDM_SETTINGS:       Dialog_Show(); break;
+    case IDM_ABOUT:          App_ShowAbout(NULL); break;
+    case IDM_UPDATE_CHECK:   Update_Check(g_hwnd, TRUE); break;
+    case IDM_UPDATE_INSTALL: TakeUpdate(); break;
+    case IDM_EXIT:           App_Exit(); break;
     }
 }
 
@@ -481,10 +517,17 @@ static void ShowMenu(int x, int y)
 {
     HMENU m = CreatePopupMenu();
     if (!m) return;
-    AppendMenuW(m, MF_STRING, IDM_SETTINGS, App_Str(IDS_MENU_SETTINGS));
-    AppendMenuW(m, MF_STRING, IDM_ABOUT,    App_Str(IDS_MENU_ABOUT));
+    if (Update_Latest()[0]) {
+        wchar_t item[64];
+        StringCchPrintfW(item, ARRAYSIZE(item), App_Str(IDS_MENU_UPDATE_INSTALL), Update_Latest());
+        AppendMenuW(m, MF_STRING, IDM_UPDATE_INSTALL, item);
+        AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    }
+    AppendMenuW(m, MF_STRING, IDM_SETTINGS,     App_Str(IDS_MENU_SETTINGS));
+    AppendMenuW(m, MF_STRING, IDM_UPDATE_CHECK, App_Str(IDS_MENU_UPDATE_CHECK));
+    AppendMenuW(m, MF_STRING, IDM_ABOUT,        App_Str(IDS_MENU_ABOUT));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, IDM_EXIT,     App_Str(IDS_MENU_EXIT));
+    AppendMenuW(m, MF_STRING, IDM_EXIT,         App_Str(IDS_MENU_EXIT));
     SetMenuDefaultItem(m, IDM_SETTINGS, FALSE);
 
     /* Required so the menu closes when the user clicks elsewhere. */
@@ -522,7 +565,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             TrayAddMissing();
         } else if (wp == TIMER_POLL) {
             Refresh(FALSE);
+        } else if (wp == TIMER_UPDATE) {
+            SetTimer(hwnd, TIMER_UPDATE, UPDATE_EVERY_MS, NULL);
+            if (Update_Due()) Update_Check(hwnd, FALSE);
         }
+        return 0;
+
+    case WM_APP_UPDATE:
+        UpdateResult((int)wp, (BOOL)lp);
         return 0;
 
     case WM_APP_TRAY: {
@@ -545,6 +595,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             } else {
                 Dialog_Show();
             }
+            break;
+        case NIN_BALLOONUSERCLICK:
+            if (g_balloonIsUpdate) TakeUpdate();
+            g_balloonIsUpdate = FALSE;
+            break;
+        case NIN_BALLOONTIMEOUT:
+            g_balloonIsUpdate = FALSE;
             break;
         }
         return 0;
@@ -574,6 +631,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_DWMCOLORIZATIONCOLORCHANGED:
         /* Scaling, light/dark theme, accent colour or high contrast may
          * have changed: rebuild only if something the icons use did. */
+        if (msg == WM_SETTINGCHANGE || msg == WM_SYSCOLORCHANGE) Theme_UpdateMenus();
         if (App_TrayIconSize() != g_iconSize || App_TaskbarColor() != g_tbColor ||
             App_HighContrast() != g_hc) {
             BuildIcons();
@@ -624,6 +682,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     g_hInst = hInst;
     BOOL wantExit     = HasArg(cmdLine, L"exit");
     BOOL wantSettings = HasArg(cmdLine, L"settings");
+    /* --startup: start quietly; if a copy is already running, do nothing
+     * (used by the installer after a silent update). */
+    BOOL quietStart   = HasArg(cmdLine, L"startup");
 
     /* Single instance: a second launch asks the first to open Settings
      * (which also rescues users who hid every icon), or to exit. */
@@ -641,7 +702,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
                     WaitForSingleObject(proc, 5000);
                     CloseHandle(proc);
                 }
-            } else {
+            } else if (!quietStart) {
                 AllowSetForegroundWindow(pid);
                 PostMessageW(other, WM_APP_SHOWSETTINGS, 0, 0);
             }
@@ -676,6 +737,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
 
     Settings_Load(&g_settings);
     Autostart_Repair();
+    Theme_UpdateMenus();
 
     RAWINPUTDEVICE rid = { 0x01, 0x06, RIDEV_INPUTSINK, g_hwnd }; /* keyboards */
     if (!RegisterRawInputDevices(&rid, 1, sizeof rid))
@@ -687,6 +749,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     WTSRegisterSessionNotification(g_hwnd, NOTIFY_FOR_THIS_SESSION);
 
     Rebuild();
+    ScheduleUpdates();
     if (wantSettings) PostMessageW(g_hwnd, WM_APP_SHOWSETTINGS, 0, 0);
 
     /* Start-up work is done; hand unused pages back to Windows. */

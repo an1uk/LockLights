@@ -33,4 +33,14 @@ Only the latest release is supported.
 LockLights registers for keyboard *Raw Input* only to notice when a lock
 key (Caps, Num, Scroll, Insert, Kana) is pressed. It looks at which key went
 down and ignores everything else. It never records, stores or sends
-keystrokes, and it makes no network connections.
+keystrokes.
+
+## Network use
+
+The only network traffic is the optional update check (on by default, at
+most once a week): an HTTPS request to the GitHub API for this
+repository's latest release. When the user chooses to install an update,
+LockLights downloads that release's installer and `SHA256SUMS.txt` over
+HTTPS from github.com. It runs the installer only if its SHA-256 matches
+the published checksum. Turning off "Check for updates automatically"
+stops all traffic except checks the user starts from the tray menu.

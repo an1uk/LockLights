@@ -55,7 +55,8 @@ if ($Debug)  { $cflags += '-g', '-O0' }
 else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections' }
 
 $sources = Get-ChildItem $src -Filter *.c | ForEach-Object FullName
-$libs    = '-luser32', '-lgdi32', '-lshell32', '-lcomdlg32', '-ladvapi32', '-lwtsapi32'
+$libs    = '-luser32', '-lgdi32', '-lshell32', '-lcomdlg32', '-ladvapi32', '-lwtsapi32',
+           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt'
 $exe     = Join-Path $out 'LockLights.exe'
 
 & $cc @cflags @sources $resObj -static -o $exe @libs

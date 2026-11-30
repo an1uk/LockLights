@@ -1,13 +1,16 @@
 #pragma once
 
 #define APP_VER_MAJOR   1
-#define APP_VER_MINOR   1
+#define APP_VER_MINOR   2
 #define APP_VER_PATCH   0
-#define APP_VERSION     "1.1.0"
+#ifndef APP_VERSION     /* test builds may override, e.g. to exercise updates */
+#define APP_VERSION     "1.2.0"
+#endif
 
 #define IDI_APP         1
 
 #define IDD_SETTINGS    100
+#define IDD_ABOUT       101
 
 /* Per-lock controls: base + lock index (0..LOCK_COUNT-1). */
 #define IDC_SHOW_BASE   1000
@@ -30,10 +33,23 @@
 #define IDC_POPUP       1048
 #define IDC_COMBINE     1049
 #define IDC_TOGGLEKEYS  1060
+#define IDC_UPDATES     1061
+#define IDC_HDR_BASE    1070   /* + 0..3: section headings (bold) */
 
-#define IDM_SETTINGS    2001
-#define IDM_ABOUT       2002
-#define IDM_EXIT        2003
+/* About window. */
+#define IDC_ABOUT_ICON    1080
+#define IDC_ABOUT_TITLE   1081
+#define IDC_ABOUT_VERSION 1082
+#define IDC_ABOUT_TEXT    1083
+#define IDC_LINK_GITHUB   1084
+#define IDC_LINK_KOFI     1085
+#define IDC_ABOUT_FOOTER  1086
+
+#define IDM_SETTINGS        2001
+#define IDM_ABOUT           2002
+#define IDM_EXIT            2003
+#define IDM_UPDATE_CHECK    2004
+#define IDM_UPDATE_INSTALL  2005
 #define IDM_PRESET_BASE 2100   /* + preset index */
 
 /* String table. */
@@ -45,9 +61,19 @@
 #define IDS_MENU_SETTINGS   210
 #define IDS_MENU_ABOUT      211
 #define IDS_MENU_EXIT       212
+#define IDS_MENU_UPDATE_CHECK   213
+#define IDS_MENU_UPDATE_INSTALL 214   /* "Install update %s" */
 #define IDS_ABOUT_TITLE     220
 #define IDS_ABOUT_TEXT      221
 #define IDS_ABOUT_FOOTER    222
+#define IDS_ABOUT_VERSION   223   /* "Version %s" */
+#define IDS_UPDATE_TITLE              270
+#define IDS_UPDATE_AVAILABLE          271   /* %s = version */
+#define IDS_UPDATE_AVAILABLE_PORTABLE 272   /* %s = version */
+#define IDS_UPDATE_LATEST             273   /* %s = version */
+#define IDS_UPDATE_FAILED             274
+#define IDS_UPDATE_DOWNLOAD_FAILED    275
+#define IDS_UPDATE_DOWNLOADING        276   /* %s = version */
 #define IDS_NEED_ONE        230
 #define IDS_STYLE_BASE      240   /* + STYLE_*: on-style names       */
 #define IDS_OFFSTYLE_BASE   250   /* + OFF_*:   off-style names      */

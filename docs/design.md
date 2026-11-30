@@ -86,6 +86,29 @@ hardware-only and invisible to Windows).
   `WM_ENDSESSION`/`ENDSESSION_CLOSEAPP` is honoured, and
   `RegisterApplicationRestart` lets the installer restart the app after an
   upgrade.
+- **Dialog theming** (`theme.c`): the Settings and About windows follow
+  `AppsUseLightTheme`, and high contrast always wins (then nothing is
+  recoloured). Dark mode uses `DWMWA_USE_IMMERSIVE_DARK_MODE` for the
+  title bar, the `DarkMode_Explorer` / `DarkMode_CFD` visual-style
+  classes for buttons, combo boxes and edits, and `WM_CTLCOLOR*` for the
+  rest. Checkboxes are custom drawn in dark mode, because a themed
+  checkbox ignores the requested text colour. Sections use bold headings
+  rather than group boxes, whose captions can't be recoloured. Popup
+  menus use uxtheme's undocumented `SetPreferredAppMode` (ordinal 135),
+  which is best effort: if it's missing, menus just stay light. The About
+  window is a normal dialog (a Task Dialog can't be themed) with SysLink
+  links to GitHub and Ko-fi.
+- **Updates** (`update.c`): with the option on (the default), a 6-hourly
+  timer checks whether a week has passed since the last check, so the app
+  never checks on every start, and the first check is a week after first
+  run. The check is one WinHTTP request on a worker thread to the GitHub
+  API's latest release. If it's newer, a tray notification offers it.
+  Clicking it makes an installed copy (detected by `unins000.exe` beside
+  the exe) download the installer and `SHA256SUMS.txt`, verify the
+  SHA-256 with BCrypt, run the installer with `/SILENT` and exit. The
+  installer's silent-mode `[Run]` entry starts it again with `--startup`,
+  which does nothing if a copy is already running. Portable copies open
+  the release page instead.
 - **Strings** are in a resource string table (`App_Str` caches them) so the
   app can be translated without code changes.
 - **The letter is the anchor**: every look shares one full-size square and

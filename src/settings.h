@@ -21,6 +21,7 @@ typedef struct {
     BOOL     clickToggle; /* clicking an icon toggles its lock          */
     BOOL     popup;       /* brief on-screen pop-up when a lock changes */
     BOOL     combine;     /* all indicators in one tray icon            */
+    BOOL     updateCheck; /* check for a new version (weekly at most)   */
     LockCfg  lock[LOCK_COUNT];
 } Settings;
 
@@ -37,6 +38,10 @@ void Settings_Load(Settings *s);
 BOOL Settings_Save(const Settings *s);
 /* Replace empty labels with the defaults. */
 void Settings_Sanitize(Settings *s);
+
+/* When the last update check ran (Unix seconds; 0 = never). */
+LONGLONG Settings_GetLastUpdateCheck(void);
+void     Settings_SetLastUpdateCheck(LONGLONG when);
 
 BOOL Autostart_IsEnabled(void);
 BOOL Autostart_Set(BOOL enable);

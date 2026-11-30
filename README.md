@@ -9,7 +9,7 @@
 Many keyboards and laptops have no Caps Lock or Num Lock lights, and many
 laptops have no Num Lock or Scroll Lock key at all. LockLights puts one small
 icon per lock key in the system tray, lit when the lock is on and unlit when
-it is off. **Click an icon to turn its lock on or off.**
+it is off. You can also have a click on an icon turn its lock on or off.
 
 ![Every icon look on dark and light taskbars](docs/images/looks.png)
 
@@ -77,8 +77,10 @@ and arrange them side by side. Windows remembers their position.
 
 ## Using it
 
-- **Click** an icon to turn that lock on or off.
-- **Right-click** any icon for **Settings...**, **About** and **Exit**.
+- **Click** an icon to open Settings, or, with **Click an icon to turn
+  its lock on or off** enabled, to toggle that lock.
+- **Right-click** any icon for **Settings...**, **Check for updates**,
+  **About** and **Exit**.
 
 ### Settings
 
@@ -97,24 +99,43 @@ and arrange them side by side. Windows remembers their position.
   - **Outline**: a hollow square, the clearest "inactive" look
   - **Flat**: a solid grey square
 - **Behaviour**:
-  - **Click an icon to turn its lock on or off** (on by default; when off,
-    a click opens Settings)
+  - **Click an icon to turn its lock on or off** (off by default; when
+    off, a click opens Settings)
   - **Show a pop-up when a lock changes**: a brief "Caps Lock On" pop-up
     near the bottom of the screen, skipped while a full-screen game or
     presentation is running
   - **Combine all indicators into one icon**: one tray icon with a cell
     for each lock; click a cell to toggle that lock
   - **Start with Windows**
+  - **Check for updates automatically**: at most once a week, never on
+    every start (see [Updates](#updates))
   - A link to Windows' **Toggle Keys** setting (Accessibility > Keyboard),
     which plays a sound when Caps, Num or Scroll Lock is pressed
 
 The letter is always drawn at the same size in every look, on and off, so
 it never changes size when a lock toggles.
 
-LockLights follows the taskbar's theme: light or dark, the accent colour
-if you show it on the taskbar, and Windows high-contrast themes (where it
-uses the theme's own colours). It updates straight away when you change
-them.
+The tray icons follow the taskbar's theme: light or dark, the accent colour
+if you show it on the taskbar, and Windows high-contrast themes (where they
+use the theme's own colours). The Settings and About windows follow your
+Windows app mode (light or dark) and high-contrast themes. Everything
+updates straight away when you change these.
+
+### Updates
+
+With **Check for updates automatically** on (the default), LockLights asks
+GitHub at most once a week whether a newer version has been released. The
+first check is a week after first use. When one exists, a Windows
+notification appears:
+
+- **Installed copies**: click the notification to update. LockLights
+  downloads the new installer from this repository's GitHub releases,
+  checks it against the release's published SHA-256 checksum (and refuses
+  it if they differ), installs it and starts again.
+- **Portable copies**: clicking the notification opens the release page.
+
+You can also choose **Check for updates** from the tray icon's menu at any
+time.
 
 Settings are stored in `%APPDATA%\LockLights\LockLights.ini`.
 **Portable mode:** if a `LockLights.ini` file exists next to the exe, that
@@ -127,6 +148,7 @@ registry key, and nothing else is written to the registry.
 |---|---|
 | `--settings` | Open Settings (in the copy that is already running, if any). |
 | `--exit` | Close a running copy and wait for it to exit. |
+| `--startup` | Start quietly; do nothing if a copy is already running. |
 
 Running `LockLights.exe` again while it is running also opens Settings,
 which helps if every icon is hidden.
@@ -179,6 +201,20 @@ and code signing.
 - All text is in a resource string table, ready for translation.
 
 See [docs/design.md](docs/design.md) for the design notes.
+
+## Privacy
+
+LockLights doesn't collect or send any data. Its only network connection
+is the update check, if enabled: an HTTPS request to GitHub for the latest
+release (GitHub sees your IP address and a `LockLights/<version>` user
+agent), and, when you choose to install an update, the download of that
+release's files. Turn off **Check for updates automatically** and it makes
+no connections unless you choose **Check for updates**.
+
+## Support
+
+LockLights is free. If it's useful to you, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/an1uk).
 
 ## License
 

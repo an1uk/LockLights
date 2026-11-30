@@ -1,5 +1,6 @@
-/* Settings window. It only exists while open, so it costs nothing the
- * rest of the time. */
+/* Settings and About windows. They only exist while open, so they cost
+ * nothing the rest of the time. Both follow light/dark mode and high
+ * contrast through theme.c. */
 
 #include <windows.h>
 #include <commdlg.h>
@@ -7,14 +8,19 @@
 #include <shellapi.h>
 #include "app.h"
 #include "icons.h"
+#include "theme.h"
 #include "resource.h"
 
-#define PRESET_COUNT 4 /* green, blue, amber, Windows accent */
+#define PRESET_COUNT  4 /* green, blue, amber, Windows accent */
+#define HEADING_COUNT 4
 
 static HWND     g_dlg;
 static Settings g_edit;      /* working copy shown in the dialog */
 static BOOL     g_loading;   /* ignore change notifications while filling */
 static COLORREF g_custom[16];
+static HFONT    g_headingFont;
+
+/* ---- shared helpers ------------------------------------------------------ */
 
 static void Check(HWND d, int id, BOOL on)
 {
@@ -25,6 +31,102 @@ static BOOL Checked(HWND d, int id)
 {
     return IsDlgButtonChecked(d, id) == BST_CHECKED;
 }
+
+/* The dialog font with another weight and size (percent). */
+static HFONT DeriveFont(HWND d, int weight, int scalePct)
+{
+    LOGFONTW lf;
+    HFONT base = (HFONT)SendMessageW(d, WM_GETFONT, 0, 0);
+    if (!base || !GetObjectW(base, sizeof lf, &lf)) return NULL;
+    lf.lfWeight = weight;
+    lf.lfHeight = MulDiv(lf.lfHeight, scalePct, 100);
+    return CreateFontIndirectW(&lf);
+}
+
+/* Route theme messages; TRUE if the dialog procedure should return *ret. */
+static BOOL ThemeMessage(HWND d, UINT msg, WPARAM wp, LPARAM lp, INT_PTR *ret)
+{
+    INT_PTR r;
+    if (!Theme_DialogMessage(d, msg, wp, lp, &r)) return FALSE;
+    if (msg == WM_NOTIFY) {
+        /* Notification results go through DWLP_MSGRESULT in dialogs. */
+        SetWindowLongPtrW(d, DWLP_MSGRESULT, r);
+        *ret = TRUE;
+    } else {
+        *ret = r;   /* WM_CTLCOLOR*: the brush itself */
+    }
+    return TRUE;
+}
+
+static void OpenLink(const NMHDR *nh)
+{
+    const NMLINK *nl = (const NMLINK *)nh;
+    /* Only ever open our own https links. */
+    if (wcsncmp(nl->item.szUrl, L"https://", 8) == 0)
+        ShellExecuteW(NULL, L"open", nl->item.szUrl, NULL, NULL, SW_SHOWNORMAL);
+}
+
+/* ---- About window -------------------------------------------------------- */
+
+static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
+{
+    static HFONT titleFont;
+    static HICON bigIcon;
+    INT_PTR ret;
+    if (ThemeMessage(d, msg, wp, lp, &ret)) return ret;
+
+    switch (msg) {
+    case WM_INITDIALOG: {
+        UINT dpi = GetDpiForWindow(d);
+        int  isz = MulDiv(32, (int)(dpi ? dpi : 96), 96);
+        bigIcon = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, isz, isz, 0);
+        SendDlgItemMessageW(d, IDC_ABOUT_ICON, STM_SETICON, (WPARAM)bigIcon, 0);
+        titleFont = DeriveFont(d, FW_SEMIBOLD, 150);
+        if (titleFont) SendDlgItemMessageW(d, IDC_ABOUT_TITLE, WM_SETFONT, (WPARAM)titleFont, TRUE);
+
+        wchar_t version[64];
+        wsprintfW(version, App_Str(IDS_ABOUT_VERSION), L"" APP_VERSION);
+        SetDlgItemTextW(d, IDC_ABOUT_VERSION, version);
+        SetDlgItemTextW(d, IDC_ABOUT_TEXT, App_Str(IDS_ABOUT_TEXT));
+        SetDlgItemTextW(d, IDC_ABOUT_FOOTER, App_Str(IDS_ABOUT_FOOTER));
+        Theme_ApplyDialog(d);
+        SetForegroundWindow(d);
+        return TRUE;
+    }
+    case WM_NOTIFY: {
+        const NMHDR *nh = (const NMHDR *)lp;
+        if ((nh->idFrom == IDC_LINK_GITHUB || nh->idFrom == IDC_LINK_KOFI) &&
+            (nh->code == NM_CLICK || nh->code == NM_RETURN)) {
+            OpenLink(nh);
+            return TRUE;
+        }
+        break;
+    }
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL) {
+            EndDialog(d, IDOK);
+            return TRUE;
+        }
+        break;
+    case WM_DESTROY:
+        if (titleFont) { DeleteObject(titleFont); titleFont = NULL; }
+        if (bigIcon)   { DestroyIcon(bigIcon);    bigIcon = NULL; }
+        break;
+    }
+    return FALSE;
+}
+
+void App_ShowAbout(HWND owner)
+{
+    static BOOL open;
+    if (open) return;
+    open = TRUE;
+    App_InitLinkControl();
+    DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(IDD_ABOUT), owner, AboutProc, 0);
+    open = FALSE;
+}
+
+/* ---- Settings window ----------------------------------------------------- */
 
 static void LoadControls(HWND d, const Settings *s, BOOL autostart)
 {
@@ -50,6 +152,7 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     Check(d, IDC_CLICKTOGGLE, s->clickToggle);
     Check(d, IDC_POPUP,       s->popup);
     Check(d, IDC_COMBINE,     s->combine);
+    Check(d, IDC_UPDATES,     s->updateCheck);
     Check(d, IDC_AUTOSTART,   autostart);
     g_loading = FALSE;
     InvalidateRect(GetDlgItem(d, IDC_COLOR_ON), NULL, TRUE);
@@ -74,6 +177,7 @@ static void ReadControls(HWND d)
     g_edit.clickToggle = Checked(d, IDC_CLICKTOGGLE);
     g_edit.popup       = Checked(d, IDC_POPUP);
     g_edit.combine     = Checked(d, IDC_COMBINE);
+    g_edit.updateCheck = Checked(d, IDC_UPDATES);
 }
 
 static BOOL Apply(HWND d)
@@ -139,8 +243,18 @@ static void ShowPresets(HWND d)
 static void DrawSwatch(const DRAWITEMSTRUCT *di, COLORREF c)
 {
     RECT r = di->rcItem;
-    DrawFrameControl(di->hDC, &r, DFC_BUTTON,
-                     DFCS_BUTTONPUSH | ((di->itemState & ODS_SELECTED) ? DFCS_PUSHED : 0));
+    if (Theme_IsDark()) {
+        /* A flat dark button: the classic 3D frame looks out of place. */
+        HBRUSH bg = CreateSolidBrush((di->itemState & ODS_SELECTED) ? RGB(0x3A, 0x3A, 0x3A) : RGB(0x2D, 0x2D, 0x2D));
+        FillRect(di->hDC, &r, bg);
+        DeleteObject(bg);
+        HBRUSH edge = CreateSolidBrush(RGB(0x5A, 0x5A, 0x5A));
+        FrameRect(di->hDC, &r, edge);
+        DeleteObject(edge);
+    } else {
+        DrawFrameControl(di->hDC, &r, DFC_BUTTON,
+                         DFCS_BUTTONPUSH | ((di->itemState & ODS_SELECTED) ? DFCS_PUSHED : 0));
+    }
     InflateRect(&r, -4, -4);
     HBRUSH b = CreateSolidBrush(c);
     FillRect(di->hDC, &r, b);
@@ -188,7 +302,7 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
 
     if (g_edit.combine) {
         /* Combined icon: all on, then all off. */
-        BOOL allOn[LOCK_COUNT] = { TRUE, TRUE, TRUE, TRUE, TRUE };
+        BOOL allOn[LOCK_COUNT]  = { TRUE, TRUE, TRUE, TRUE, TRUE };
         BOOL allOff[LOCK_COUNT] = { FALSE, FALSE, FALSE, FALSE, FALSE };
         DrawIconAt(di->hDC, Icon_CreateCombined(&lk, n, onL, offL, allOn, s), &x, y, s, gap);
         DrawIconAt(di->hDC, Icon_CreateCombined(&lk, n, onL, offL, allOff, s), &x, y, s, gap);
@@ -205,6 +319,9 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
 
 static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 {
+    INT_PTR ret;
+    if (ThemeMessage(d, msg, wp, lp, &ret)) return ret;
+
     switch (msg) {
     case WM_INITDIALOG: {
         g_dlg  = d;
@@ -215,10 +332,20 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
                                         GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
         SendMessageW(d, WM_SETICON, ICON_BIG, (LPARAM)big);
         SendMessageW(d, WM_SETICON, ICON_SMALL, (LPARAM)small);
+        g_headingFont = DeriveFont(d, FW_SEMIBOLD, 115);
+        if (g_headingFont)
+            for (int k = 0; k < HEADING_COUNT; k++)
+                SendDlgItemMessageW(d, IDC_HDR_BASE + k, WM_SETFONT, (WPARAM)g_headingFont, TRUE);
         LoadControls(d, &g_edit, Autostart_IsEnabled());
+        Theme_ApplyDialog(d);
         SetForegroundWindow(d);
         return TRUE;
     }
+
+    case WM_SETTINGCHANGE:
+        /* The taskbar theme may have changed: redraw the preview strip. */
+        InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
+        break;
 
     case WM_DRAWITEM: {
         const DRAWITEMSTRUCT *di = (const DRAWITEMSTRUCT *)lp;
@@ -286,6 +413,7 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         HICON small = (HICON)SendMessageW(d, WM_GETICON, ICON_SMALL, 0);
         if (big)   DestroyIcon(big);
         if (small) DestroyIcon(small);
+        if (g_headingFont) { DeleteObject(g_headingFont); g_headingFont = NULL; }
         break;
     }
     }
@@ -300,7 +428,7 @@ void Dialog_Show(void)
         SetForegroundWindow(g_dlg);
         return;
     }
-    App_InitLinkControl(); /* for the "About LockLights" link */
+    App_InitLinkControl(); /* for the links */
     DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(IDD_SETTINGS), NULL, DlgProc, 0);
     g_dlg = NULL;
     /* Return the dialog's memory to Windows now that it is closed. */

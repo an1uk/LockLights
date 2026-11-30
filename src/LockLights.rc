@@ -50,9 +50,12 @@ BEGIN
     IDS_MENU_SETTINGS   "&Settings..."
     IDS_MENU_ABOUT      "&About LockLights"
     IDS_MENU_EXIT       "E&xit"
+    IDS_MENU_UPDATE_CHECK   "Check for &updates"
+    IDS_MENU_UPDATE_INSTALL "&Install update %s"
     IDS_ABOUT_TITLE     "About LockLights"
-    IDS_ABOUT_TEXT      "Keyboard lock indicators for the Windows notification area. Click an icon to turn its lock on or off.\n\nTip: to keep the icons visible, open Windows Settings > Personalization > Taskbar > Other system tray icons and switch LockLights on."
+    IDS_ABOUT_TEXT      "Keyboard lock indicators for the Windows notification area.\n\nTip: to keep the icons visible, open Windows Settings > Personalization > Taskbar > Other system tray icons and switch LockLights on."
     IDS_ABOUT_FOOTER    "Free and open source under the MIT License."
+    IDS_ABOUT_VERSION   "Version %s"
     IDS_NEED_ONE        "Choose at least one indicator to show, otherwise LockLights would have no icon to click."
     IDS_STYLE_BASE + 0  "Flat"
     IDS_STYLE_BASE + 1  "Lit"
@@ -64,72 +67,98 @@ BEGIN
     IDS_PRESET_BASE + 1 "Blue"
     IDS_PRESET_BASE + 2 "Amber"
     IDS_PRESET_BASE + 3 "Windows accent colour"
+    IDS_UPDATE_TITLE              "LockLights update"
+    IDS_UPDATE_AVAILABLE          "LockLights %s is available. Click here to install it."
+    IDS_UPDATE_AVAILABLE_PORTABLE "LockLights %s is available. Click here to download it."
+    IDS_UPDATE_LATEST             "You have the latest version (%s)."
+    IDS_UPDATE_FAILED             "Couldn't check for updates. Please try again later."
+    IDS_UPDATE_DOWNLOAD_FAILED    "The update couldn't be downloaded or failed its checksum check, so it wasn't installed."
+    IDS_UPDATE_DOWNLOADING        "Downloading LockLights %s..."
 END
 
 /* ---- settings window ----------------------------------------------------
+ * Sections use bold headings rather than group boxes: a group box's
+ * caption can't be recoloured, so it would stay black in dark mode.
  * Lock names are filled in at runtime from the string table. */
-IDD_SETTINGS DIALOGEX 0, 0, 300, 312
+IDD_SETTINGS DIALOGEX 0, 0, 300, 322
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "LockLights Settings"
 FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
-    GROUPBOX        "Indicators", -1, 7, 4, 286, 98
-    LTEXT           "Show", -1, 16, 16, 60, 8
-    LTEXT           "Label when on", -1, 112, 16, 54, 8
-    LTEXT           "Label when off", -1, 170, 16, 54, 8
-    LTEXT           "Hide when off", -1, 230, 16, 56, 8
+    LTEXT           "Indicators", IDC_HDR_BASE + 0, 7, 6, 286, 10
+    LTEXT           "Show", -1, 12, 20, 60, 8
+    LTEXT           "Label when on", -1, 108, 20, 54, 8
+    LTEXT           "Label when off", -1, 166, 20, 54, 8
+    LTEXT           "Hide when off", -1, 226, 20, 60, 8
 
-    AUTOCHECKBOX    "", 1000, 16, 29, 90, 10
-    EDITTEXT        1010, 112, 28, 46, 12, ES_AUTOHSCROLL
-    EDITTEXT        1020, 170, 28, 46, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1050, 250, 29, 12, 10
-    AUTOCHECKBOX    "", 1001, 16, 43, 90, 10
-    EDITTEXT        1011, 112, 42, 46, 12, ES_AUTOHSCROLL
-    EDITTEXT        1021, 170, 42, 46, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1051, 250, 43, 12, 10
-    AUTOCHECKBOX    "", 1002, 16, 57, 90, 10
-    EDITTEXT        1012, 112, 56, 46, 12, ES_AUTOHSCROLL
-    EDITTEXT        1022, 170, 56, 46, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1052, 250, 57, 12, 10
-    AUTOCHECKBOX    "", 1003, 16, 71, 90, 10
-    EDITTEXT        1013, 112, 70, 46, 12, ES_AUTOHSCROLL
-    EDITTEXT        1023, 170, 70, 46, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1053, 250, 71, 12, 10
-    AUTOCHECKBOX    "", 1004, 16, 85, 90, 10
-    EDITTEXT        1014, 112, 84, 46, 12, ES_AUTOHSCROLL
-    EDITTEXT        1024, 170, 84, 46, 12, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "", 1054, 250, 85, 12, 10
+    AUTOCHECKBOX    "", 1000, 12, 33, 90, 10
+    EDITTEXT        1010, 108, 32, 46, 12, ES_AUTOHSCROLL
+    EDITTEXT        1020, 166, 32, 46, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1050, 246, 33, 12, 10
+    AUTOCHECKBOX    "", 1001, 12, 47, 90, 10
+    EDITTEXT        1011, 108, 46, 46, 12, ES_AUTOHSCROLL
+    EDITTEXT        1021, 166, 46, 46, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1051, 246, 47, 12, 10
+    AUTOCHECKBOX    "", 1002, 12, 61, 90, 10
+    EDITTEXT        1012, 108, 60, 46, 12, ES_AUTOHSCROLL
+    EDITTEXT        1022, 166, 60, 46, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1052, 246, 61, 12, 10
+    AUTOCHECKBOX    "", 1003, 12, 75, 90, 10
+    EDITTEXT        1013, 108, 74, 46, 12, ES_AUTOHSCROLL
+    EDITTEXT        1023, 166, 74, 46, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1053, 246, 75, 12, 10
+    AUTOCHECKBOX    "", 1004, 12, 89, 90, 10
+    EDITTEXT        1014, 108, 88, 46, 12, ES_AUTOHSCROLL
+    EDITTEXT        1024, 166, 88, 46, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "", 1054, 246, 89, 12, 10
 
-    GROUPBOX        "Appearance", -1, 7, 106, 286, 48
-    LTEXT           "On:", -1, 16, 121, 22, 8
-    PUSHBUTTON      "", IDC_COLOR_ON, 40, 117, 36, 14, BS_OWNERDRAW
-    LTEXT           "Off:", -1, 88, 121, 22, 8
-    PUSHBUTTON      "", IDC_COLOR_OFF, 112, 117, 36, 14, BS_OWNERDRAW
-    LTEXT           "Text:", -1, 160, 121, 22, 8
-    PUSHBUTTON      "", IDC_COLOR_TEXT, 184, 117, 36, 14, BS_OWNERDRAW
-    PUSHBUTTON      "&Presets...", IDC_PRESETS, 232, 117, 52, 14
-    LTEXT           "On style:", -1, 16, 138, 34, 8
-    COMBOBOX        IDC_STYLE, 52, 136, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Off style:", -1, 138, 138, 36, 8
-    COMBOBOX        IDC_OFFSTYLE, 176, 136, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Appearance", IDC_HDR_BASE + 1, 7, 108, 286, 10
+    LTEXT           "On:", -1, 12, 124, 22, 8
+    PUSHBUTTON      "", IDC_COLOR_ON, 36, 121, 36, 14, BS_OWNERDRAW
+    LTEXT           "Off:", -1, 86, 124, 22, 8
+    PUSHBUTTON      "", IDC_COLOR_OFF, 110, 121, 36, 14, BS_OWNERDRAW
+    LTEXT           "Text:", -1, 160, 124, 22, 8
+    PUSHBUTTON      "", IDC_COLOR_TEXT, 186, 121, 36, 14, BS_OWNERDRAW
+    PUSHBUTTON      "&Presets...", IDC_PRESETS, 234, 121, 54, 14
+    LTEXT           "On style:", -1, 12, 142, 36, 8
+    COMBOBOX        IDC_STYLE, 50, 140, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Off style:", -1, 134, 142, 38, 8
+    COMBOBOX        IDC_OFFSTYLE, 174, 140, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    GROUPBOX        "Behaviour", -1, 7, 158, 286, 76
-    AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 16, 170, 260, 10
-    AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 16, 183, 260, 10
-    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 16, 196, 260, 10
-    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 16, 209, 260, 10
+    LTEXT           "Behaviour", IDC_HDR_BASE + 2, 7, 162, 286, 10
+    AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 12, 175, 270, 10
+    AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 12, 188, 270, 10
+    AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 12, 201, 270, 10
+    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 12, 214, 270, 10
+    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 12, 227, 270, 10
     /* SysLink: opens Windows' Toggle Keys setting (a sound for Caps/Num/Scroll Lock) */
-    CONTROL         "Play a sound when a lock key is pressed: <a>Windows keyboard settings</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 16, 222, 268, 10
+    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 12, 241, 276, 10
 
-    GROUPBOX        "Preview on your taskbar (on / off)", -1, 7, 238, 286, 32
-    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 16, 249, 268, 16
+    LTEXT           "Preview on your taskbar (on / off)", IDC_HDR_BASE + 3, 7, 258, 286, 10
+    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 12, 271, 276, 16
 
     /* SysLink */
-    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 9, 277, 120, 10
+    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 293, 120, 10
 
-    PUSHBUTTON      "&Reset defaults", IDC_RESET, 7, 292, 60, 14
-    DEFPUSHBUTTON   "OK", IDOK, 149, 292, 46, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 198, 292, 46, 14
-    PUSHBUTTON      "&Apply", IDC_APPLY, 247, 292, 46, 14
+    PUSHBUTTON      "&Reset defaults", IDC_RESET, 7, 304, 60, 14
+    DEFPUSHBUTTON   "OK", IDOK, 149, 304, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 198, 304, 46, 14
+    PUSHBUTTON      "&Apply", IDC_APPLY, 247, 304, 46, 14
+END
+
+/* ---- about window ------------------------------------------------------- */
+IDD_ABOUT DIALOGEX 0, 0, 250, 150
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About LockLights"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    CONTROL         "", IDC_ABOUT_ICON, "Static", SS_ICON | SS_REALSIZECONTROL, 12, 12, 22, 22
+    LTEXT           "LockLights", IDC_ABOUT_TITLE, 44, 11, 196, 14
+    LTEXT           "", IDC_ABOUT_VERSION, 44, 26, 196, 9
+    LTEXT           "", IDC_ABOUT_TEXT, 12, 44, 226, 50
+    CONTROL         "<a href=""https://github.com/an1uk/LockLights"">github.com/an1uk/LockLights</a>", IDC_LINK_GITHUB, "SysLink", WS_TABSTOP, 12, 98, 226, 10
+    CONTROL         "<a href=""https://ko-fi.com/an1uk"">Support LockLights on Ko-fi</a>", IDC_LINK_KOFI, "SysLink", WS_TABSTOP, 12, 111, 226, 10
+    LTEXT           "", IDC_ABOUT_FOOTER, 12, 131, 170, 9
+    DEFPUSHBUTTON   "OK", IDOK, 192, 128, 46, 14
 END
