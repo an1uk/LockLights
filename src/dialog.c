@@ -328,10 +328,11 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         g_edit = g_settings;
         HICON big = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
                                       GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
-        HICON small = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
-                                        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+        /* Not named "small": MSVC's RPC headers #define small as char. */
+        HICON smallIcon = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
+                                            GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
         SendMessageW(d, WM_SETICON, ICON_BIG, (LPARAM)big);
-        SendMessageW(d, WM_SETICON, ICON_SMALL, (LPARAM)small);
+        SendMessageW(d, WM_SETICON, ICON_SMALL, (LPARAM)smallIcon);
         g_headingFont = DeriveFont(d, FW_SEMIBOLD, 115);
         if (g_headingFont)
             for (int k = 0; k < HEADING_COUNT; k++)
@@ -410,9 +411,9 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_DESTROY: {
         HICON big   = (HICON)SendMessageW(d, WM_GETICON, ICON_BIG, 0);
-        HICON small = (HICON)SendMessageW(d, WM_GETICON, ICON_SMALL, 0);
-        if (big)   DestroyIcon(big);
-        if (small) DestroyIcon(small);
+        HICON smallIcon = (HICON)SendMessageW(d, WM_GETICON, ICON_SMALL, 0);
+        if (big)       DestroyIcon(big);
+        if (smallIcon) DestroyIcon(smallIcon);
         if (g_headingFont) { DeleteObject(g_headingFont); g_headingFont = NULL; }
         break;
     }
