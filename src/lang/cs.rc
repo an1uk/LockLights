@@ -71,4 +71,6 @@ BEGIN
     336 "Umístění:"
     337 "Dole"
     338 "Nahoře"
+    339 "Třetina shora"
+    340 "Uprostřed"
 END

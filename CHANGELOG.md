@@ -7,8 +7,9 @@ provenance for each version are on the
 
 ## Unreleased
 
-- **Pop-up position**: show the pop-up at the top or bottom of the screen
-  (Settings > Behaviour, under the pop-up option).
+- **Pop-up position**: show the pop-up at the top, a third of the way down,
+  in the centre or at the bottom of the screen (Settings > Behaviour, under
+  the pop-up option).
 
 ## 1.5.1
 

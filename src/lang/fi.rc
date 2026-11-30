@@ -71,4 +71,6 @@ BEGIN
     336 "Sijainti:"
     337 "Alhaalla"
     338 "Ylhäällä"
+    339 "Kolmanneksen alempana"
+    340 "Keskellä"
 END

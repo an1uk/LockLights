@@ -10,6 +10,7 @@
 const wchar_t *const STYLE_NAMES[STYLE_COUNT] = { L"Flat", L"Lit", L"Glow" };
 const wchar_t *const OFF_NAMES[OFF_COUNT]     = { L"Flat", L"Unlit", L"Outline" };
 const wchar_t *const KEEP_NAMES[KEEP_COUNT]   = { L"Any", L"On", L"Off" };
+const wchar_t *const POS_NAMES[POS_COUNT]     = { L"Top", L"Third", L"Centre", L"Bottom" };
 
 /* Index of `name` in `names`, or `def` if it is not there. */
 static int LookupName(const wchar_t *name, const wchar_t *const *names, int count, int def)
@@ -94,7 +95,7 @@ void Settings_Defaults(Settings *s)
     s->offStyle  = OFF_UNLIT;
     s->clickToggle = FALSE;
     s->popup       = FALSE;
-    s->popupTop    = FALSE;
+    s->popupPos    = POS_BOTTOM;
     s->combine     = FALSE;
     s->updateCheck = TRUE;
     StringCchCopyW(s->lang, ARRAYSIZE(s->lang), L"auto");
@@ -133,7 +134,7 @@ void Settings_Load(Settings *s)
     s->clickToggle = GetPrivateProfileIntW(L"General", L"ClickToggle", s->clickToggle, ini) != 0;
     s->popup       = GetPrivateProfileIntW(L"General", L"Popup",       s->popup,       ini) != 0;
     GetPrivateProfileStringW(L"General", L"PopupPosition", L"Bottom", name, 16, ini);
-    s->popupTop    = CompareStringOrdinal(name, -1, L"Top", -1, TRUE) == CSTR_EQUAL;
+    s->popupPos    = LookupName(name, POS_NAMES, POS_COUNT, POS_BOTTOM);
     s->combine     = GetPrivateProfileIntW(L"General", L"Combine",     s->combine,     ini) != 0;
     s->updateCheck = GetPrivateProfileIntW(L"General", L"CheckForUpdates", s->updateCheck, ini) != 0;
     GetPrivateProfileStringW(L"General", L"Language", L"auto", s->lang, ARRAYSIZE(s->lang), ini);
@@ -187,7 +188,7 @@ BOOL Settings_Save(const Settings *s)
         WritePrivateProfileStringW(L"General", L"OffStyle", OFF_NAMES[s->offStyle], ini);
     WritePrivateProfileStringW(L"General", L"ClickToggle", s->clickToggle ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Popup",       s->popup       ? L"1" : L"0", ini);
-    WritePrivateProfileStringW(L"General", L"PopupPosition", s->popupTop ? L"Top" : L"Bottom", ini);
+    WritePrivateProfileStringW(L"General", L"PopupPosition", s->popupPos >= 0 && s->popupPos < POS_COUNT ? POS_NAMES[s->popupPos] : L"Bottom", ini);
     WritePrivateProfileStringW(L"General", L"Combine",     s->combine     ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"CheckForUpdates", s->updateCheck ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Language", s->lang, ini);

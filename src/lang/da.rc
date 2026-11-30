@@ -70,4 +70,6 @@ BEGIN
     336 "Placering:"
     337 "Nederst"
     338 "Øverst"
+    339 "En tredjedel nede"
+    340 "Midt på"
 END

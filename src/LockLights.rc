@@ -116,7 +116,7 @@ BEGIN
     AUTOCHECKBOX    "&Click an icon to turn its lock on or off", IDC_CLICKTOGGLE, 346, 19, 217, 18, BS_MULTILINE
     AUTOCHECKBOX    "Show a &pop-up when a lock changes", IDC_POPUP, 346, 37, 217, 18, BS_MULTILINE
     LTEXT           "Position:", IDC_LBL_POPUPPOS, 358, 57, 82, 8
-    COMBOBOX        IDC_POPUPPOS, 442, 55, 70, 60, CBS_DROPDOWNLIST | WS_TABSTOP
+    COMBOBOX        IDC_POPUPPOS, 442, 55, 100, 80, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 346, 71, 217, 18, BS_MULTILINE
     AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 346, 89, 217, 18, BS_MULTILINE
     AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 346, 107, 217, 18, BS_MULTILINE

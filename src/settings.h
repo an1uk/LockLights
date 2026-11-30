@@ -5,6 +5,9 @@
 
 #define LABEL_MAX 5 /* up to 4 characters + terminator */
 
+/* Where the pop-up appears, in the order Settings lists them. */
+enum { POS_TOP, POS_THIRD, POS_CENTRE, POS_BOTTOM, POS_COUNT };
+
 /* Hold a lock in one state (LockCfg.keep). */
 enum { KEEP_ANY, KEEP_ON, KEEP_OFF, KEEP_COUNT };
 
@@ -26,7 +29,7 @@ typedef struct {
     int      offStyle;    /* OFF_* look of the "off" icons             */
     BOOL     clickToggle; /* clicking an icon toggles its lock          */
     BOOL     popup;       /* brief on-screen pop-up when a lock changes */
-    BOOL     popupTop;    /* pop-up at the top of the screen, not bottom */
+    int      popupPos;    /* POS_*: where the pop-up appears            */
     BOOL     combine;     /* all indicators in one tray icon            */
     BOOL     updateCheck; /* check for a new version (weekly at most)   */
     wchar_t  lang[12];    /* UI language code, or "auto"                */
@@ -41,6 +44,7 @@ typedef struct {
 extern const wchar_t *const STYLE_NAMES[STYLE_COUNT];
 extern const wchar_t *const OFF_NAMES[OFF_COUNT];
 extern const wchar_t *const KEEP_NAMES[KEEP_COUNT];
+extern const wchar_t *const POS_NAMES[POS_COUNT];
 
 /* The "on" colour lock i is drawn with. */
 COLORREF Settings_LockColor(const Settings *s, int i);

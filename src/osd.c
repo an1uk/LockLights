@@ -43,8 +43,8 @@ static void Text(wchar_t *buf, size_t cch)
     Lang_Embed(buf, cch);
 }
 
-/* Size and place the pop-up near the bottom (or top, if chosen) of the
- * monitor the mouse is on. */
+/* Size and place the pop-up on the monitor the mouse is on, at the chosen
+ * height: top, a third down, centre or bottom. */
 static void Layout(void)
 {
     POINT pt;
@@ -73,9 +73,16 @@ static void Layout(void)
     int w = Px(16) + Px(32) + Px(12) + ts.cx + Px(20);
     int h = Px(56);
     int x = (wa.left + wa.right - w) / 2;
-    /* The bottom leaves room above the taskbar; the top sits a little lower
-     * than the edge, clear of title bars' close buttons. */
-    int y = g_settings.popupTop ? wa.top + Px(48) : wa.bottom - h - Px(72);
+    /* The work area excludes taskbars. The top sits a little below the edge,
+     * clear of title bars' buttons; the bottom leaves room above the taskbar;
+     * "a third" and "centre" centre the pop-up on that line. */
+    int wh = wa.bottom - wa.top, y;
+    switch (g_settings.popupPos) {
+    case POS_TOP:    y = wa.top + Px(48);               break;
+    case POS_THIRD:  y = wa.top + wh / 3 - h / 2;       break;
+    case POS_CENTRE: y = wa.top + (wh - h) / 2;         break;
+    default:         y = wa.bottom - h - Px(72);        break;
+    }
     SetWindowPos(g_osd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
     SetWindowRgn(g_osd, CreateRoundRectRgn(0, 0, w + 1, h + 1, Px(16), Px(16)), TRUE);
 }

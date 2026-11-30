@@ -150,3 +150,5 @@
 #define IDS_LBL_POPUPPOS    336
 #define IDS_POS_BOTTOM      337
 #define IDS_POS_TOP         338
+#define IDS_POS_THIRD       339   /* "A third down" */
+#define IDS_POS_CENTRE      340

@@ -75,4 +75,6 @@ BEGIN
     336 "Posizione:"
     337 "In basso"
     338 "In alto"
+    339 "A un terzo dall'alto"
+    340 "Al centro"
 END

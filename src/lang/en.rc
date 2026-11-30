@@ -82,4 +82,6 @@ BEGIN
     336 "Position:"
     337 "Bottom"
     338 "Top"
+    339 "A third down"
+    340 "Centre"
 END

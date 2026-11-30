@@ -280,9 +280,11 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     Check(d, IDC_POPUP,       s->popup);
     HWND pos = GetDlgItem(d, IDC_POPUPPOS);
     SendMessageW(pos, CB_RESETCONTENT, 0, 0);
-    SendMessageW(pos, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_POS_BOTTOM));
-    SendMessageW(pos, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_POS_TOP));
-    SendMessageW(pos, CB_SETCURSEL, s->popupTop ? 1 : 0, 0);
+    /* Listed top to bottom, matching POS_*. */
+    static const UINT posStr[POS_COUNT] = { IDS_POS_TOP, IDS_POS_THIRD, IDS_POS_CENTRE, IDS_POS_BOTTOM };
+    for (int k = 0; k < POS_COUNT; k++)
+        SendMessageW(pos, CB_ADDSTRING, 0, (LPARAM)App_Str(posStr[k]));
+    SendMessageW(pos, CB_SETCURSEL, (WPARAM)s->popupPos, 0);
     EnablePopupPos(d, s->popup);
     Check(d, IDC_COMBINE,     s->combine);
     Check(d, IDC_UPDATES,     s->updateCheck);
@@ -311,7 +313,8 @@ static void ReadControls(HWND d)
     if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;
     g_edit.clickToggle = Checked(d, IDC_CLICKTOGGLE);
     g_edit.popup       = Checked(d, IDC_POPUP);
-    g_edit.popupTop    = SendDlgItemMessageW(d, IDC_POPUPPOS, CB_GETCURSEL, 0, 0) == 1;
+    sel = SendDlgItemMessageW(d, IDC_POPUPPOS, CB_GETCURSEL, 0, 0);
+    if (sel >= 0 && sel < POS_COUNT) g_edit.popupPos = (int)sel;
     g_edit.combine     = Checked(d, IDC_COMBINE);
     g_edit.updateCheck = Checked(d, IDC_UPDATES);
     sel = SendDlgItemMessageW(d, IDC_LANGUAGE, CB_GETCURSEL, 0, 0);

@@ -71,4 +71,6 @@ BEGIN
     336 "Położenie:"
     337 "Na dole"
     338 "Na górze"
+    339 "Na jednej trzeciej"
+    340 "Na środku"
 END

@@ -71,4 +71,6 @@ BEGIN
     336 "Plassering:"
     337 "Nederst"
     338 "Øverst"
+    339 "En tredjedel ned"
+    340 "Midten"
 END
