@@ -5,9 +5,11 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.6.0
 
+- The experimental GitHub taskbar indicators recover when Explorer restarts or a display reconnects. When the taskbar is crowded, the notification area shows the lock states.
 - Settings shows the running edition, where its indicators are available and the outstanding request when Windows cannot restore a held key.
+- The tray menu and Settings support keyboard navigation, named controls for screen readers and larger Windows text. Open **Keep (?)** for help or **Tray icon settings in Windows** to choose which icons appear.
 - Pop-ups can follow the active window. **Test pop-up** previews placement and appearance while you edit.
 - Enable spoken state changes separately for each lock. Speech starts disabled.
 - The Windows build workflow records time to first tray registration and one minute of idle CPU and memory use.
