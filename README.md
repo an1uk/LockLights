@@ -107,6 +107,18 @@ Command line: `--settings` opens Settings, `--exit` closes a running copy,
 and `--startup` starts quietly unless already running. Running the exe
 again also opens Settings, which helps if every icon is hidden.
 
+## Code signing policy
+
+Windows releases are to be signed through SignPath.io's free open-source
+programme, with a certificate by SignPath Foundation (application in
+progress; current releases are unsigned).
+
+- Committers and reviewers: [an1uk](https://github.com/an1uk)
+- Approvers: [an1uk](https://github.com/an1uk)
+- Privacy: this program does not send any information to other networked
+  systems unless the user or the person installing it asks it to; the one
+  exception is the optional update check, described under [Privacy](#privacy).
+
 ## Privacy
 
 No data is collected. The only network use is the optional update check:

@@ -216,6 +216,10 @@ jobs:
             echo '```'
             cat dist/SHA256SUMS.txt
             echo '```'
+            echo
+            echo "## Code signing policy"
+            echo
+            echo "See the [code signing policy](https://github.com/$REPO#code-signing-policy) (SignPath Foundation)."
           } > notes.md
           gh release create "$TAG" dist/* --repo "$REPO" --title "LockLights $VERSION" \
             --notes-file notes.md --verify-tag

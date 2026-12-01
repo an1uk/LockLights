@@ -55,7 +55,19 @@ projects for free, with a certificate issued to the foundation.
 
 1. Apply at <https://signpath.org/apply> with the repository URL. The
    project must be open source, actively maintained, and build its release
-   files in CI. LockLights already meets the CI requirements.
+   files in CI. LockLights already meets the CI requirements. Their terms
+   (<https://signpath.org/terms>) also require:
+   - a **Code signing policy** section on the home and download pages
+     (README, and every release's notes via the workflow), naming the
+     committers, reviewers and approvers and stating the privacy position;
+   - multi-factor sign-in for everyone on GitHub and SignPath;
+   - verifiable reputation for downloadable programs (stars, downloads,
+     package listings), so a very new project may be asked to wait;
+   - product name and version set in every signed file's metadata;
+   - manual approval of each release's signing request.
+   After acceptance, change the README's first policy line to their exact
+   wording: "Free code signing provided by SignPath.io, certificate by
+   SignPath Foundation".
 2. Once accepted, SignPath gives you an organization id, a project slug and
    an API token. Add the token as the repository secret
    `SIGNPATH_API_TOKEN`.
