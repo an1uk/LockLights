@@ -1,4 +1,4 @@
-# Builds and runs the unit tests (tests/test_parse.c).
+# Builds and runs the parser and Windows settings tests.
 #   powershell -ExecutionPolicy Bypass -File tests/run-tests.ps1
 $ErrorActionPreference = 'Stop'
 $cc = Get-Command x86_64-w64-mingw32-clang, x86_64-w64-mingw32-gcc, gcc -ErrorAction SilentlyContinue |
@@ -19,3 +19,28 @@ $exe = Join-Path $out 'test_parse.exe'
 if ($LASTEXITCODE) { throw 'test build failed' }
 & $exe
 if ($LASTEXITCODE) { throw 'tests failed' }
+
+$fixtures = Join-Path $out ("settings-" + [guid]::NewGuid().ToString('N'))
+$roaming = Join-Path $fixtures 'Roaming'
+$portable = Join-Path $fixtures 'portable'
+New-Item -ItemType Directory -Path $roaming, $portable -Force | Out-Null
+$settingsExe = Join-Path $fixtures 'test_settings.exe'
+& $cc -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 `
+      -I (Join-Path $root 'src') (Join-Path $root 'src\settings.c') (Join-Path $root 'src\locks.c') `
+      (Join-Path $PSScriptRoot 'test_settings.c') -o $settingsExe -luser32 -ladvapi32 -lshell32
+if ($LASTEXITCODE) { throw 'settings test build failed' }
+
+$savedAppData = $env:APPDATA
+try {
+    $env:APPDATA = $roaming
+    & $settingsExe (Join-Path $roaming 'LockLights\LockLights.ini')
+    if ($LASTEXITCODE) { throw 'installed settings tests failed' }
+    $portableExe = Join-Path $portable 'test_settings.exe'
+    $portableIni = Join-Path $portable 'LockLights.ini'
+    Copy-Item -LiteralPath $settingsExe -Destination $portableExe
+    New-Item -ItemType File -Path $portableIni | Out-Null
+    & $portableExe $portableIni
+    if ($LASTEXITCODE) { throw 'portable settings tests failed' }
+} finally {
+    $env:APPDATA = $savedAppData
+}

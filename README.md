@@ -102,8 +102,10 @@ wide "Caps / On" style indicators that you can click to toggle, in the same lang
 ## Using it
 
 Right-click an icon for **Settings**, **Check for updates**, **About** and
-**Exit**. Settings has a live preview on light and dark taskbars, and a link
-to Windows' own option to beep when a lock key is pressed.
+**Exit**. The Windows setup installer also adds **LockLights** to Start.
+Open it from Start to show Settings. Settings has a live preview on light
+and dark taskbars, and a link to Windows' own option to beep when a lock
+key is pressed.
 
 Command line: `--settings` opens Settings, `--exit` closes a running copy,
 and `--startup` starts quietly unless already running. Running the exe
@@ -111,9 +113,8 @@ again also opens Settings, which helps if every icon is hidden.
 
 ## Code signing policy
 
-Windows releases are to be signed through SignPath.io's free open-source
-programme, with a certificate by SignPath Foundation (application in
-progress; current releases are unsigned).
+Current Windows releases are unsigned. The SignPath Foundation declined
+LockLights' application for its open-source signing programme.
 
 - Committers and reviewers: [an1uk](https://github.com/an1uk)
 - Approvers: [an1uk](https://github.com/an1uk)

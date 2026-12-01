@@ -45,7 +45,8 @@
     <PackageDownload Include="Microsoft.Windows.SDK.Contracts" Version="[10.0.26100.9169]" />
   </ItemGroup>
   <PropertyGroup>
-    <CsWinRTWindowsMetadata>$(NuGetPackageRoot)microsoft.windows.sdk.contracts\10.0.26100.9169\ref\netstandard2.0</CsWinRTWindowsMetadata>
+    <!-- The projection target inserts this value into a response file as-is. -->
+    <CsWinRTWindowsMetadata>"$([System.IO.Path]::Combine('$(NuGetPackageRoot)', 'microsoft.windows.sdk.contracts\10.0.26100.9169\ref\netstandard2.0'))"</CsWinRTWindowsMetadata>
   </PropertyGroup>
 
   <ItemGroup>

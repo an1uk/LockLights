@@ -44,7 +44,6 @@
 #define TIMER_UPDATE  4   /* is a weekly update check due? (only if enabled)   */
 
 #define REFRESH_DELAY_MS   30
-#define RETRY_DELAY_MS     2000
 #define RETRY_MAX          30
 #define POLL_MS            1000
 #define UPDATE_FIRST_MS    (2 * 60 * 1000)        /* not right at logon */
@@ -62,9 +61,11 @@ static COLORREF g_tbColor;              /* taskbar colour the icons suit       *
 static BOOL     g_hc;                   /* high contrast when icons were built */
 static BOOL     g_state[LOCK_COUNT];
 static BOOL     g_added[LOCK_COUNT];
-static BOOL     g_combinedAdded;
-static BOOL     g_appAdded;
+static BOOL     g_hidden[LOCK_COUNT];
+static BOOL     g_combinedAdded, g_combinedHidden;
+static BOOL     g_appAdded, g_appHidden;
 static BOOL     g_bandShown;            /* the taskbar band is on screen       */
+static BOOL     g_bandWaiting, g_trayWaiting, g_retryPending, g_exiting;
 static HICON    g_appIcon;
 static int      g_cellLock[LOCK_COUNT]; /* combined: lock shown in each cell   */
 static int      g_cellCount, g_cols, g_rows;
@@ -236,10 +237,11 @@ void App_GetLockLook(const Settings *s, int i, IconLook *lk)
 
 static void App_Exit(void)
 {
-    Band_Destroy();
+    g_exiting = TRUE;
+    if (!STORE_EDITION) Band_Destroy();
     Dialog_Close();
     Osd_Close();
-    RemovePropW(g_hwnd, L"LockLights.Lang"); /* set in NotifyAddon */
+    if (!STORE_EDITION) RemovePropW(g_hwnd, L"LockLights.Lang"); /* set in NotifyAddon */
     DestroyWindow(g_hwnd);
 }
 
@@ -254,6 +256,7 @@ static void DestroyIcons(void)
         for (int s = 0; s < 2; s++)
             if (g_icons[i][s]) { DestroyIcon(g_icons[i][s]); g_icons[i][s] = NULL; }
     if (g_combined) { DestroyIcon(g_combined); g_combined = NULL; }
+    if (g_appIcon)  { DestroyIcon(g_appIcon); g_appIcon = NULL; }
 }
 
 static void BuildIcons(void)
@@ -346,8 +349,6 @@ static void FillNid(NOTIFYICONDATAW *nid, UINT id)
     }
 }
 
-/* Deletes unconditionally: after a DPI change Explorer may still hold
- * icons we think are gone, and deleting a missing icon is harmless. */
 static void TrayRemoveAll(void)
 {
     NOTIFYICONDATAW nid;
@@ -374,69 +375,91 @@ static BOOL TrayAdd(UINT id)
     return TRUE;
 }
 
-/* Add every enabled icon that is not yet in the tray, in table order so
- * the icons tend to end up next to each other. */
-static void TrayAddMissing(void)
+static void ScheduleRecovery(void)
 {
-    BOOL failed = FALSE;
-    if (g_settings.taskbarBand && g_bandShown) {
-        /* The band shows the locks; keep one icon for Settings and the menu. */
-        if (!g_appAdded) {
-            if (TrayAdd(APP_ID)) g_appAdded = TRUE; else failed = TRUE;
-        }
-    } else if (g_settings.combine) {
-        if (!g_combinedAdded) {
-            BuildCombined();
-            if (TrayAdd(COMBINED_ID)) g_combinedAdded = TRUE; else failed = TRUE;
-        }
-    } else {
-        for (int i = 0; i < LOCK_COUNT; i++) {
-            if (!g_settings.lock[i].show || g_added[i]) continue;
-            if (TrayAdd((UINT)i)) g_added[i] = TRUE; else failed = TRUE;
-        }
+    if (!g_trayWaiting && !g_bandWaiting) {
+        if (g_retryPending) KillTimer(g_hwnd, TIMER_RETRY);
+        g_retryPending = FALSE;
+        g_retries = 0;
+        return;
     }
-    /* At logon we can start before Explorer's tray exists. */
-    if (failed && g_retries < RETRY_MAX) {
+    if (g_retryPending || g_retries >= RETRY_MAX) return;
+    /* Try quickly at logon, then back off if Explorer is still starting. */
+    static const UINT delays[] = { 150, 300, 600, 1000, 2000 };
+    UINT delay = delays[min(g_retries, (int)ARRAYSIZE(delays) - 1)];
+    if (SetTimer(g_hwnd, TIMER_RETRY, delay, NULL)) {
+        g_retryPending = TRUE;
         g_retries++;
-        SetTimer(g_hwnd, TIMER_RETRY, RETRY_DELAY_MS, NULL);
     }
 }
 
-static void TrayModify(UINT id)
+static BOOL TrayModify(UINT id)
 {
     NOTIFYICONDATAW nid;
     FillNid(&nid, id);
     nid.uFlags &= ~(UINT)NIF_MESSAGE;
-    Shell_NotifyIconW(NIM_MODIFY, &nid);
+    return Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+/* Keep registrations when changing display mode. Explorer controls which
+ * icons the user promotes from overflow, so avoid delete/add churn. */
+static BOOL TrayShowIcon(UINT id, BOOL *added, BOOL *hidden)
+{
+    /* A failed modify also detects a new Explorer after TaskbarCreated. */
+    *added = (*added && TrayModify(id)) || TrayAdd(id);
+    *hidden = FALSE;
+    return *added;
+}
+
+static void TrayHideIcon(UINT id, BOOL *added, BOOL *hidden)
+{
+    if (!*added || *hidden) return;
+    NOTIFYICONDATAW nid;
+    InitNid(&nid, id);
+    nid.uFlags = NIF_STATE;
+    nid.dwStateMask = nid.dwState = NIS_HIDDEN;
+    *added = Shell_NotifyIconW(NIM_MODIFY, &nid);
+    *hidden = *added;
 }
 
 static void TrayUpdateAll(void)
 {
-    if (g_appAdded) {
-        TrayModify(APP_ID); /* its tooltip lists the locks */
-    } else if (g_settings.combine) {
-        if (!g_combinedAdded) return;
-        BuildCombined();
-        TrayModify(COMBINED_ID);
-    } else {
+    BOOL combined = !g_bandShown && g_settings.combine;
+    if (combined) BuildCombined();
+    BOOL separate = !g_bandShown && !combined;
+    BOOL ready = TRUE;
+    if (g_bandShown) ready = TrayShowIcon(APP_ID, &g_appAdded, &g_appHidden);
+    if (combined) ready = TrayShowIcon(COMBINED_ID, &g_combinedAdded, &g_combinedHidden);
+    if (separate) {
         for (int i = 0; i < LOCK_COUNT; i++)
-            if (g_added[i]) TrayModify((UINT)i);
+            if (g_settings.lock[i].show)
+                ready &= TrayShowIcon((UINT)i, &g_added[i], &g_hidden[i]);
     }
+    /* Keep the previous surface usable if Explorer refuses its replacement. */
+    if (ready) {
+        if (!g_bandShown) TrayHideIcon(APP_ID, &g_appAdded, &g_appHidden);
+        if (!combined) TrayHideIcon(COMBINED_ID, &g_combinedAdded, &g_combinedHidden);
+        for (int i = 0; i < LOCK_COUNT; i++)
+            if (!separate || !g_settings.lock[i].show)
+                TrayHideIcon((UINT)i, &g_added[i], &g_hidden[i]);
+    }
+    g_trayWaiting = !ready;
+    ScheduleRecovery();
 }
 
 /* Show a Windows notification from one of our tray icons. */
 static void ShowBalloon(const wchar_t *text, BOOL isUpdateOffer)
 {
     UINT id = (UINT)-1;
-    if (g_appAdded) {
+    if (g_appAdded && !g_appHidden) {
         id = APP_ID;
     } else if (g_settings.combine) {
-        if (g_combinedAdded) id = COMBINED_ID;
+        if (g_combinedAdded && !g_combinedHidden) id = COMBINED_ID;
     } else {
         for (int i = 0; i < LOCK_COUNT && id == (UINT)-1; i++)
-            if (g_added[i] && Visible(i)) id = (UINT)i;
+            if (g_added[i] && !g_hidden[i] && Visible(i)) id = (UINT)i;
         for (int i = 0; i < LOCK_COUNT && id == (UINT)-1; i++)
-            if (g_added[i]) id = (UINT)i;
+            if (g_added[i] && !g_hidden[i]) id = (UINT)i;
     }
     if (id == (UINT)-1) return;
 
@@ -596,8 +619,8 @@ static void Refresh(BOOL force)
     }
     if (!any) return;
     TrayUpdateAll();
-    if (g_settings.taskbarBand) Band_Update(g_state);
-    NotifyAddon();
+    if (!STORE_EDITION && g_settings.taskbarBand) Band_Update(g_state);
+    if (!STORE_EDITION) NotifyAddon();
     if (changed >= 0 && g_settings.popup)
         Osd_Show(changed, g_state[changed]);
 }
@@ -620,19 +643,22 @@ static void CALLBACK ForegroundChanged(HWINEVENTHOOK hook, DWORD event, HWND hwn
 /* Create, update or remove the taskbar band to match the settings. */
 static void SyncBand(void)
 {
-    if (g_settings.taskbarBand) Band_Sync(g_state);
-    else                        Band_Destroy();
+    if (STORE_EDITION) return;
+    if (g_settings.taskbarBand) {
+        g_bandWaiting = !Band_Sync(g_state);
+    } else {
+        g_bandWaiting = FALSE;
+        Band_Destroy();
+    }
+    ScheduleRecovery();
 }
 
 void App_BandShown(BOOL shown)
 {
     shown = shown && g_settings.taskbarBand;
-    if (shown == g_bandShown) return;
+    if (g_exiting || shown == g_bandShown) return;
     g_bandShown = shown;
-    /* Swap between the plain app icon and the indicator icons. */
-    TrayRemoveAll();
-    g_retries = 0;
-    TrayAddMissing();
+    TrayUpdateAll();
 }
 
 void App_IndicatorClick(int lock)
@@ -647,26 +673,24 @@ void App_IndicatorClick(int lock)
 
 static void Rebuild(void)
 {
-    TrayRemoveAll();
     Locks_Read(g_state);
     BuildIcons();
     g_retries = 0;
-    SyncBand();        /* first: decides which tray icons to add */
-    TrayAddMissing();
-    NotifyAddon(); /* started, or Explorer restarted */
+    TrayUpdateAll();
+    SyncBand();
+    if (!STORE_EDITION) NotifyAddon(); /* started, or Explorer restarted */
     if (AnyKept()) ScheduleRefresh(); /* put held locks right */
 }
 
-void App_Apply(const Settings *s, BOOL autostart)
+int App_Apply(const Settings *s, BOOL autostart)
 {
+    if (!Settings_Save(s)) return APPLY_SAVE_FAILED;
     if (lstrcmpiW(s->lang, g_settings.lang) != 0) Lang_Set(s->lang);
     g_settings = *s;
-    Settings_Save(&g_settings);
-    if (autostart != Autostart_IsEnabled())
-        Autostart_Set(autostart);
+    BOOL startupOk = autostart == Autostart_IsEnabled() || Autostart_Set(autostart);
     Rebuild();
-    ScheduleUpdates();
-    NotifyAddon(); /* labels or shown locks may have changed */
+    if (!STORE_EDITION) ScheduleUpdates();
+    return startupOk ? APPLY_OK : APPLY_STARTUP_FAILED;
 }
 
 /* ---- UI ---------------------------------------------------------------- */
@@ -694,8 +718,8 @@ static void Command(UINT cmd)
     switch (cmd) {
     case IDM_SETTINGS:       Dialog_Show(); break;
     case IDM_ABOUT:          App_ShowAbout(NULL); break;
-    case IDM_UPDATE_CHECK:   Update_Check(g_hwnd, TRUE); break;
-    case IDM_UPDATE_INSTALL: TakeUpdate(); break;
+    case IDM_UPDATE_CHECK:   if (!STORE_EDITION) Update_Check(g_hwnd, TRUE); break;
+    case IDM_UPDATE_INSTALL: if (!STORE_EDITION) TakeUpdate(); break;
     case IDM_EXIT:           App_Exit(); break;
     }
 }
@@ -708,14 +732,14 @@ static void ShowMenu(int x, int y)
 {
     HMENU m = CreatePopupMenu();
     if (!m) return;
-    if (Update_Latest()[0]) {
+    if (!STORE_EDITION && Update_Latest()[0]) {
         wchar_t item[64];
         StringCchPrintfW(item, ARRAYSIZE(item), App_Str(IDS_MENU_UPDATE_INSTALL), Update_Latest());
         AppendMenuW(m, MF_STRING, IDM_UPDATE_INSTALL, item);
         AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     }
     AppendMenuW(m, MF_STRING, IDM_SETTINGS,     App_Str(IDS_MENU_SETTINGS));
-    AppendMenuW(m, MF_STRING, IDM_UPDATE_CHECK, App_Str(IDS_MENU_UPDATE_CHECK));
+    if (!STORE_EDITION) AppendMenuW(m, MF_STRING, IDM_UPDATE_CHECK, App_Str(IDS_MENU_UPDATE_CHECK));
     AppendMenuW(m, MF_STRING, IDM_ABOUT,        App_Str(IDS_MENU_ABOUT));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, IDM_EXIT,         App_Str(IDS_MENU_EXIT));
@@ -752,19 +776,24 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             KillTimer(hwnd, TIMER_REFRESH);
             Refresh(FALSE);
         } else if (wp == TIMER_RETRY) {
+            if (!g_retryPending) return 0;
             KillTimer(hwnd, TIMER_RETRY);
-            TrayAddMissing();
+            g_retryPending = FALSE;
+            if (g_trayWaiting) TrayUpdateAll();
+            if (g_bandWaiting) SyncBand();
         } else if (wp == TIMER_POLL) {
             Refresh(FALSE);
-        } else if (wp == TIMER_UPDATE) {
+        } else if (!STORE_EDITION && wp == TIMER_UPDATE) {
             SetTimer(hwnd, TIMER_UPDATE, UPDATE_EVERY_MS, NULL);
             if (Update_Due()) Update_Check(hwnd, FALSE);
         }
         return 0;
 
     case WM_APP_UPDATE:
-        UpdateResult((int)wp, (BOOL)lp);
-        App_Trim(); /* the network code is done for now */
+        if (!STORE_EDITION) {
+            UpdateResult((int)wp, (BOOL)lp);
+            App_Trim(); /* the network code is done for now */
+        }
         return 0;
 
     case WM_APP_TRAY: {
@@ -791,7 +820,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             break;
         case NIN_BALLOONUSERCLICK:
-            if (g_balloonIsUpdate) TakeUpdate();
+            if (!STORE_EDITION && g_balloonIsUpdate) TakeUpdate();
             g_balloonIsUpdate = FALSE;
             break;
         case NIN_BALLOONTIMEOUT:
@@ -848,19 +877,19 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_DESTROY:
         TrayRemoveAll();
-        NotifyAddon(); /* the add-on re-checks shortly and finds us gone */
+        if (!STORE_EDITION) NotifyAddon(); /* the add-on re-checks shortly and finds us gone */
         PostQuitMessage(0);
         return 0;
 
     default:
-        if (msg == g_msgToggle && g_msgToggle) {
+        if (!STORE_EDITION && msg == g_msgToggle && g_msgToggle) {
             /* From the Dock add-on: same path as clicking a tray icon. */
             if (wp < LOCK_COUNT) { Locks_Toggle((int)wp); ScheduleRefresh(); }
             return 0;
         }
         if (msg == g_msgTaskbarCreated && g_msgTaskbarCreated) {
-            /* Sent when Explorer restarts (our icons are gone) and also on
-             * DPI changes (they still exist). Delete-then-add handles both. */
+            /* Explorer may have restarted or changed DPI. Try modify first
+             * so surviving registrations keep their tray placement. */
             Rebuild();
             return 0;
         }
@@ -884,18 +913,24 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
 {
     (void)hPrev; (void)show;
     g_hInst = hInst;
-    UseFewResources();
     BOOL wantExit     = HasArg(cmdLine, L"exit");
     BOOL wantSettings = HasArg(cmdLine, L"settings");
     /* --startup: start quietly; if a copy is already running, do nothing
      * (used by the installer after a silent update). */
-    BOOL quietStart   = HasArg(cmdLine, L"startup");
+    BOOL quietStart   = HasArg(cmdLine, L"startup") || (STORE_EDITION && !wantSettings);
 
     /* Single instance: a second launch asks the first to open Settings
      * (which also rescues users who hid every icon), or to exit. */
     HANDLE mutex = CreateMutexW(NULL, FALSE, MUTEX_NAME);
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        HWND other = FindWindowW(WND_CLASS, NULL);
+        HWND other = NULL;
+        if (wantExit || !quietStart) {
+            /* A sign-in launch may own the mutex before it has a window. */
+            for (int k = 0; k < 40 && !other; k++) {
+                other = FindWindowW(WND_CLASS, NULL);
+                if (!other) Sleep(50);
+            }
+        }
         if (other) {
             DWORD pid = 0;
             GetWindowThreadProcessId(other, &pid);
@@ -934,29 +969,31 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     if (!g_hwnd) return 1;
 
     g_msgTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    g_msgToggle         = RegisterWindowMessageW(L"LockLights.Toggle");
+    if (!STORE_EDITION) g_msgToggle = RegisterWindowMessageW(L"LockLights.Toggle");
     /* Let the broadcast through even if we are ever run elevated. */
     ChangeWindowMessageFilterEx(g_hwnd, g_msgTaskbarCreated, MSGFLT_ALLOW, NULL);
 
     /* If an installer closes us to update the exe, start us again after. */
-    RegisterApplicationRestart(L"", RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT);
+    if (!STORE_EDITION)
+        RegisterApplicationRestart(L"--startup", RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT);
 
     Settings_Load(&g_settings);
     Lang_Set(g_settings.lang);
-    Autostart_Repair();
-    Theme_UpdateMenus();
 
     RAWINPUTDEVICE rid = { 0x01, 0x06, RIDEV_INPUTSINK, g_hwnd }; /* keyboards */
     if (!RegisterRawInputDevices(&rid, 1, sizeof rid))
         SetTimer(g_hwnd, TIMER_POLL, POLL_MS, NULL);
 
+    Rebuild(); /* Get the first indicators in place before optional startup work. */
+    UseFewResources();
     g_fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
                                NULL, ForegroundChanged, 0, 0,
                                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     WTSRegisterSessionNotification(g_hwnd, NOTIFY_FOR_THIS_SESSION);
 
-    Rebuild();
-    ScheduleUpdates();
+    if (!STORE_EDITION) Autostart_Repair();
+    Theme_UpdateMenus();
+    if (!STORE_EDITION) ScheduleUpdates();
     if (wantSettings) PostMessageW(g_hwnd, WM_APP_SHOWSETTINGS, 0, 0);
 
     /* Start-up work is done; hand unused pages back to Windows. */

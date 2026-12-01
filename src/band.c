@@ -98,6 +98,7 @@ static BOOL          g_state[LOCK_COUNT];
 static BOOL          g_shown;      /* any band on screen                 */
 static HMONITOR      g_target;     /* BANDON_MONITOR: its monitor now    */
 static BOOL          g_busy, g_pending;
+static BOOL          g_paintFailed;
 static LONG          g_gen;        /* bumped on Band_Destroy             */
 
 /* ---- measuring and drawing -------------------------------------------- */
@@ -156,10 +157,13 @@ static int Measure(Layout *L, HDC dc, int mode)
 }
 
 /* Render band b into a premultiplied ARGB bitmap and show it. */
-static void Paint(Band *b, const Layout *L, int w, int h)
+static BOOL Paint(Band *b, const Layout *L, int w, int h)
 {
     HDC screen = GetDC(NULL);
+    if (!screen) return FALSE;
     HDC dc = CreateCompatibleDC(screen);
+    if (!dc) { ReleaseDC(NULL, screen); return FALSE; }
+    BOOL rendered = FALSE;
     BITMAPINFO bi;
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
@@ -282,13 +286,14 @@ static void Paint(Band *b, const Layout *L, int w, int h)
     SIZE sz = { w, h };
     POINT src = { 0, 0 };
     BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-    UpdateLayeredWindow(b->wnd, NULL, NULL, &sz, dc, &src, 0, &bf, ULW_ALPHA);
+    rendered = UpdateLayeredWindow(b->wnd, NULL, NULL, &sz, dc, &src, 0, &bf, ULW_ALPHA);
     SelectObject(dc, oldBmp);
 done:
     if (inkBmp) DeleteObject(inkBmp);
     if (bmp) DeleteObject(bmp);
     DeleteDC(dc);
     ReleaseDC(NULL, screen);
+    return rendered;
 }
 
 /* ---- finding the notification area ------------------------------------- */
@@ -534,6 +539,7 @@ static void LayoutBand(Band *b)
     /* Two lines on taskbars tall enough, otherwise one line; icons only if
      * words don't fit across. */
     HDC dc = GetDC(NULL);
+    if (!dc) { g_paintFailed = TRUE; HideBand(b); return; }
     int heightDip = MulDiv(trayH, 96, L.dpi);
     int mode = heightDip >= LOCKLIGHTS_BAND_TWO_LINE_DIP ? MODE_TWO_LINES : MODE_ONE_LINE;
     int w = Measure(&L, dc, mode);
@@ -547,17 +553,24 @@ static void LayoutBand(Band *b)
     int x = leftOf ? hi - w : lo;
     POINT pt[2] = { { x, tr.top }, { x + w, tr.bottom } };
     MapWindowPoints(NULL, b->host, pt, 2);
-    SetWindowPos(b->wnd, HWND_TOP, min(pt[0].x, pt[1].x), min(pt[0].y, pt[1].y), w, trayH,
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    if (!SetWindowPos(b->wnd, HWND_TOP, min(pt[0].x, pt[1].x), min(pt[0].y, pt[1].y), w, trayH,
+                      SWP_NOACTIVATE) ||
+        !Paint(b, &L, w, trayH) ||
+        !SetWindowPos(b->wnd, NULL, 0, 0, 0, 0,
+                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
+        g_paintFailed = TRUE;
+        HideBand(b);
+        return;
+    }
     b->lay = L;
     b->w = w;
     b->h = trayH;
-    Paint(b, &L, w, trayH);
     b->shown = TRUE;
 }
 
 static void LayoutAll(void)
 {
+    g_paintFailed = FALSE;
     for (int k = 0; k < MAX_BANDS; k++)
         if (g_band[k].wnd) LayoutBand(&g_band[k]);
     UpdateShown();
@@ -740,7 +753,10 @@ static void SetHover(Band *b, int k)
 {
     if (!b || k == b->hover) return;
     b->hover = k;
-    if (b->shown && b->w > 0) Paint(b, &b->lay, b->w, b->h);
+    if (b->shown && b->w > 0 && !Paint(b, &b->lay, b->w, b->h)) {
+        HideBand(b);
+        UpdateShown();
+    }
 }
 
 static LRESULT CALLBACK BandProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
@@ -838,16 +854,19 @@ static BOOL EnsureRunning(void)
     return TRUE;
 }
 
-void Band_Sync(const BOOL *states)
+BOOL Band_Sync(const BOOL *states)
 {
     memcpy(g_state, states, sizeof g_state);
-    if (!EnsureRunning()) { Band_Destroy(); return; }
+    if (!EnsureRunning()) { Band_Destroy(); return FALSE; }
     FindTarget();
     Reconcile();
     LayoutAll();
     /* Settings or the display changed: look again where UIA is used
      * (bands stay where they are meanwhile). */
     if (AnyViaUia()) RequestLocate();
+    for (int k = 0; k < MAX_BANDS; k++)
+        if (g_band[k].wnd) return !g_paintFailed;
+    return FALSE;
 }
 
 void Band_Update(const BOOL *states)

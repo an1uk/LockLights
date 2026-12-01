@@ -6,6 +6,12 @@
 #define APP_NAME L"LockLights"
 #define APP_URL  L"https://github.com/an1uk/LockLights"
 
+#ifdef LOCKLIGHTS_STORE
+#define STORE_EDITION 1
+#else
+#define STORE_EDITION 0
+#endif
+
 #define WM_APP_TRAY          (WM_APP + 1)
 #define WM_APP_SHOWSETTINGS  (WM_APP + 2)
 
@@ -13,7 +19,8 @@ extern HINSTANCE g_hInst;
 extern Settings  g_settings;
 
 /* Adopt new settings: save them, update autostart and the tray icons. */
-void App_Apply(const Settings *s, BOOL autostart);
+enum { APPLY_OK, APPLY_SAVE_FAILED, APPLY_STARTUP_FAILED };
+int App_Apply(const Settings *s, BOOL autostart);
 
 /* String in the current UI language (cached; never NULL). Copy it
  * before the next language change. */

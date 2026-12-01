@@ -118,6 +118,10 @@ BEGIN
     LTEXT           "Position:", IDC_LBL_POPUPPOS, 358, 57, 82, 8
     COMBOBOX        IDC_POPUPPOS, 442, 55, 110, 90, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 346, 71, 217, 18, BS_MULTILINE
+#ifdef LOCKLIGHTS_STORE
+    CONTROL         "<a>Manage launch at sign-in (Windows setting)</a>", IDC_AUTOSTART, "SysLink", WS_TABSTOP, 346, 94, 217, 18
+    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 117, 217, 18
+#else
     AUTOCHECKBOX    "Show indicators on the &taskbar (experimental)", IDC_TASKBARBAND, 346, 89, 217, 18, BS_MULTILINE
     LTEXT           "Show on:", IDC_LBL_BANDON, 358, 109, 82, 8
     COMBOBOX        IDC_BANDON, 442, 107, 110, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
@@ -125,6 +129,7 @@ BEGIN
     AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 346, 143, 217, 18, BS_MULTILINE
     /* SysLink: opens Windows' Toggle Keys setting (a sound for Caps/Num/Scroll Lock) */
     CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 164, 217, 18
+#endif
 
     LTEXT           "Preview", IDC_HDR_BASE + 3, 341, 188, 222, 10
     CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 346, 201, 217, 34

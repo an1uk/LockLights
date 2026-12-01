@@ -215,7 +215,7 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_CLICKTOGGLE, IDS_CHK_CLICK }, { IDC_POPUP, IDS_CHK_POPUP },
     { IDC_LBL_POPUPPOS, IDS_LBL_POPUPPOS }, { IDC_COMBINE, IDS_CHK_COMBINE },
     { IDC_TASKBARBAND, IDS_CHK_BAND },   { IDC_LBL_BANDON, IDS_LBL_BANDON },
-    { IDC_AUTOSTART, IDS_CHK_STARTUP },
+    { IDC_AUTOSTART, STORE_EDITION ? IDS_LINK_STARTUP : IDS_CHK_STARTUP },
     { IDC_UPDATES, IDS_CHK_UPDATES },   { IDC_LBL_LANGUAGE, IDS_LBL_LANGUAGE },
     { IDC_RESET, IDS_BTN_RESET }, { IDOK, IDS_BTN_OK },
     { IDCANCEL, IDS_BTN_CANCEL }, { IDC_APPLY, IDS_BTN_APPLY },
@@ -284,7 +284,7 @@ static void EnablePopupPos(HWND d, BOOL on)
  * BANDON_ALL, BANDON_MONITOR + index into g_mons, or BANDON_GONE for a
  * saved monitor that isn't connected now (kept so it isn't lost). */
 #define BANDON_GONE (-1)
-static MonInfo g_mons[MON_MAX];
+static MonInfo *g_mons;
 static int     g_nMons;
 
 static void EnableBandOn(HWND d, BOOL on)
@@ -305,7 +305,9 @@ static void FillBandOn(HWND d, const Settings *s)
 {
     HWND c = GetDlgItem(d, IDC_BANDON);
     SendMessageW(c, CB_RESETCONTENT, 0, 0);
-    g_nMons = Mon_List(g_mons, MON_MAX);
+    if (s->taskbarBand && !g_mons)
+        g_mons = HeapAlloc(GetProcessHeap(), 0, MON_MAX * sizeof *g_mons);
+    g_nMons = s->taskbarBand && g_mons ? Mon_List(g_mons, MON_MAX) : 0;
     int saved = s->bandOn == BANDON_MONITOR
               ? Mon_Find(g_mons, g_nMons, s->bandMonitor, s->bandMonitorName) : -1;
     AddBandItem(c, App_Str(IDS_BANDON_MAIN), BANDON_MAIN, s->bandOn == BANDON_MAIN);
@@ -399,10 +401,12 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     SendMessageW(pos, CB_SETCURSEL, (WPARAM)s->popupPos, 0);
     EnablePopupPos(d, s->popup);
     Check(d, IDC_COMBINE,     s->combine);
-    Check(d, IDC_TASKBARBAND, s->taskbarBand);
-    FillBandOn(d, s);
-    Check(d, IDC_UPDATES,     s->updateCheck);
-    Check(d, IDC_AUTOSTART,   autostart);
+    if (!STORE_EDITION) {
+        Check(d, IDC_TASKBARBAND, s->taskbarBand);
+        FillBandOn(d, s);
+        Check(d, IDC_UPDATES,     s->updateCheck);
+        Check(d, IDC_AUTOSTART,   autostart);
+    }
     g_loading = FALSE;
     InvalidateRect(GetDlgItem(d, IDC_COLOR_ON), NULL, TRUE);
     InvalidateRect(GetDlgItem(d, IDC_COLOR_OFF), NULL, TRUE);
@@ -430,9 +434,11 @@ static void ReadControls(HWND d)
     sel = SendDlgItemMessageW(d, IDC_POPUPPOS, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < POS_COUNT) g_edit.popupPos = (int)sel;
     g_edit.combine     = Checked(d, IDC_COMBINE);
-    g_edit.taskbarBand = Checked(d, IDC_TASKBARBAND);
-    ReadBandOn(d);
-    g_edit.updateCheck = Checked(d, IDC_UPDATES);
+    if (!STORE_EDITION) {
+        g_edit.taskbarBand = Checked(d, IDC_TASKBARBAND);
+        if (g_edit.taskbarBand) ReadBandOn(d);
+        g_edit.updateCheck = Checked(d, IDC_UPDATES);
+    }
     sel = SendDlgItemMessageW(d, IDC_LANGUAGE, CB_GETCURSEL, 0, 0);
     StringCchCopyW(g_edit.lang, ARRAYSIZE(g_edit.lang),
                    sel > 0 && sel <= LANG_COUNT ? LANGS[sel - 1].code : L"auto");
@@ -451,7 +457,12 @@ static BOOL Apply(HWND d)
     Settings_Sanitize(&g_edit);
     BOOL langChanged = lstrcmpiW(g_edit.lang, g_settings.lang) != 0;
     BOOL wasRtl = Lang_IsRtl();
-    App_Apply(&g_edit, Checked(d, IDC_AUTOSTART));
+    int result = App_Apply(&g_edit, !STORE_EDITION && Checked(d, IDC_AUTOSTART));
+    if (result == APPLY_SAVE_FAILED) {
+        MessageBoxW(d, App_Str(IDS_SAVE_FAILED), APP_NAME, MB_OK | MB_ICONERROR |
+                    (Lang_IsRtl() ? MB_RTLREADING | MB_RIGHT : 0));
+        return FALSE;
+    }
     /* Switching between left-to-right and right-to-left needs the window
      * rebuilt (mirroring is fixed when a window is created). */
     g_reopen = Lang_IsRtl() != wasRtl;
@@ -461,6 +472,9 @@ static BOOL Apply(HWND d)
         Theme_ApplyDialog(d);
     }
     LoadControls(d, &g_edit, Autostart_IsEnabled()); /* show sanitised values */
+    if (result == APPLY_STARTUP_FAILED)
+        MessageBoxW(d, App_Str(IDS_STARTUP_FAILED), APP_NAME, MB_OK | MB_ICONWARNING |
+                    (Lang_IsRtl() ? MB_RTLREADING | MB_RIGHT : 0));
     return TRUE;
 }
 
@@ -771,6 +785,10 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
             ShellExecuteW(d, L"open", L"ms-settings:easeofaccess-keyboard", NULL, NULL, SW_SHOWNORMAL);
             return TRUE;
         }
+        if (STORE_EDITION && nh->idFrom == IDC_AUTOSTART) {
+            ShellExecuteW(d, L"open", L"ms-settings:startupapps", NULL, NULL, SW_SHOWNORMAL);
+            return TRUE;
+        }
         break;
     }
 
@@ -801,7 +819,11 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
             if (code == BN_CLICKED) EnablePopupPos(d, Checked(d, IDC_POPUP));
             return TRUE;
         case IDC_TASKBARBAND:
-            if (code == BN_CLICKED) EnableBandOn(d, Checked(d, IDC_TASKBARBAND));
+            if (code == BN_CLICKED) {
+                if (g_edit.taskbarBand) ReadBandOn(d);
+                g_edit.taskbarBand = Checked(d, IDC_TASKBARBAND);
+                FillBandOn(d, &g_edit);
+            }
             return TRUE;
         case IDC_RESET:
             Settings_Defaults(&g_edit);
@@ -826,6 +848,8 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (big)       DestroyIcon(big);
         if (smallIcon) DestroyIcon(smallIcon);
         if (g_headingFont) { DeleteObject(g_headingFont); g_headingFont = NULL; }
+        if (g_mons) { HeapFree(GetProcessHeap(), 0, g_mons); g_mons = NULL; }
+        g_nMons = 0;
         break;
     }
     }

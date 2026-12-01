@@ -2,9 +2,9 @@
 
 #define APP_VER_MAJOR   1
 #define APP_VER_MINOR   5
-#define APP_VER_PATCH   4
+#define APP_VER_PATCH   5
 #ifndef APP_VERSION     /* test builds may override, e.g. to exercise updates */
-#define APP_VERSION     "1.5.4"
+#define APP_VERSION     "1.5.5"
 #endif
 
 #define IDI_APP         1
@@ -103,6 +103,9 @@
 #define IDS_ABOUT_KOFI      224
 #define IDS_ABOUT_LINKS     225
 #define IDS_NEED_ONE        230
+#define IDS_SAVE_FAILED     231
+#define IDS_STARTUP_FAILED  232
+#define IDS_LINK_STARTUP    233
 #define IDS_STYLE_BASE      240   /* + STYLE_*: on-style names       */
 #define IDS_OFFSTYLE_BASE   250   /* + OFF_*:   off-style names      */
 #define IDS_PRESET_BASE     260   /* + preset index                  */

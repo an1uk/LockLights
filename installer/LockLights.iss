@@ -66,11 +66,11 @@ Source: "register-dock.ps1"; DestDir: "{app}"; Tasks: dock; Flags: ignoreversion
 #endif
 
 [Icons]
-Name: "{autoprograms}\LockLights"; Filename: "{app}\LockLights.exe"
+Name: "{autoprograms}\LockLights"; Filename: "{app}\LockLights.exe"; Parameters: "--settings"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; \
-    ValueName: "LockLights"; ValueData: """{app}\LockLights.exe"""; Tasks: autostart
+    ValueName: "LockLights"; ValueData: """{app}\LockLights.exe"" --startup"; Tasks: autostart
 
 [Run]
 Filename: "{app}\LockLights.exe"; Description: "{cm:LaunchProgram,LockLights}"; Flags: nowait postinstall skipifsilent

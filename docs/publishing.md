@@ -47,11 +47,11 @@ bucket) and `packaging/winget/1.2.3/`. Commit both.
 
   After Microsoft's checks pass, users can run `winget install an1uk.LockLights`.
 
-## 3. Code signing (SignPath Foundation)
+## 3. Code signing
 
-Unsigned apps show a Windows SmartScreen warning ("Windows protected your
-PC"). The [SignPath Foundation](https://signpath.org) signs open-source
-projects for free, with a certificate issued to the foundation.
+LockLights' Windows releases are unsigned and may trigger a Windows
+SmartScreen warning. The SignPath Foundation declined the project's
+application. The steps below apply if a future application is accepted.
 
 1. Apply at <https://signpath.org/apply> with the repository URL. The
    project must be open source, actively maintained, and build its release
@@ -78,3 +78,8 @@ projects for free, with a certificate issued to the foundation.
    on the signed files so the checksums match.
 
 SmartScreen reputation then builds up as people download the signed files.
+
+## 4. Microsoft Store
+
+See the [Store package guide](../packaging/store/README.md) to build the
+tray-only MSIX bundle and check it with a private audience before release.

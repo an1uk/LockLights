@@ -1,10 +1,11 @@
 # Builds build\<arch>\LockLights.exe with LLVM-MinGW (or another MinGW-w64).
-#   powershell -ExecutionPolicy Bypass -File build.ps1 [-Arch x64|arm64] [-Werror] [-Debug] [-Define NAME=VALUE,...]
+#   powershell -ExecutionPolicy Bypass -File build.ps1 [-Arch x64|arm64] [-Werror] [-Debug] [-Store] [-Define NAME=VALUE,...]
 # -Define is for test builds only (e.g. LOCKLIGHTS_BAND_TWO_LINE_DIP=30).
 param(
     [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64',
     [switch]$Werror,
     [switch]$Debug,
+    [switch]$Store,
     [string[]]$Define = @()
 )
 $ErrorActionPreference = 'Stop'
@@ -37,7 +38,9 @@ if (-not $cc -or -not $windres) {
 
 $root = $PSScriptRoot
 $src  = Join-Path $root 'src'
-$out  = Join-Path $root "build\$Arch"
+$out  = Join-Path $root $(if ($Store) { "build\store\bin\$Arch" } else { "build\$Arch" })
+$editionFlags = @()
+if ($Store) { $editionFlags += '-DLOCKLIGHTS_STORE' }
 New-Item -ItemType Directory -Force $out | Out-Null
 
 Write-Host "Compiler ($Arch): $cc"
@@ -47,13 +50,14 @@ $resObj = Join-Path $out 'LockLights.res.o'
 Push-Location $src
 try {
     # -c 65001: the translations in lang\*.rc are UTF-8.
-    & $windres -c 65001 -I . -I ..\res -O coff -i LockLights.rc -o $resObj
+    & $windres -c 65001 -I . -I ..\res -O coff -i LockLights.rc -o $resObj @editionFlags
     if ($LASTEXITCODE) { throw "windres failed" }
 } finally { Pop-Location }
 
 $cflags = @('-std=c11', '-Wall', '-Wextra', '-municode', '-mwindows',
             '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-DWINVER=0x0A00')
 if ($Werror) { $cflags += '-Werror' }
+$cflags += $editionFlags
 foreach ($d in $Define) { $cflags += "-D$d" }
 if ($Debug)  { $cflags += '-g', '-O0' }
 else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections' }
@@ -71,6 +75,12 @@ $exe     = Join-Path $out 'LockLights.exe'
 
 & $cc @cflags @sources $resObj -static -o $exe @libs
 if ($LASTEXITCODE) { throw "compile failed" }
+
+if ($Store) {
+    $launcher = Join-Path $out 'LockLightsLaunch.exe'
+    & $cc @cflags (Join-Path $root 'packaging\store\launch.c') -static -o $launcher
+    if ($LASTEXITCODE) { throw 'Store launcher compile failed' }
+}
 
 $size = (Get-Item $exe).Length
 Write-Host ("Built {0} ({1:N0} bytes)" -f $exe, $size)

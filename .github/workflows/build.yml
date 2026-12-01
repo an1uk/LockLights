@@ -56,7 +56,7 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -Arch arm64 -Werror
 
-      - name: Unit tests (update-check parsers)
+      - name: Test update parsers and settings persistence
         shell: pwsh
         run: ./tests/run-tests.ps1
 
@@ -219,7 +219,7 @@ jobs:
             echo
             echo "## Code signing policy"
             echo
-            echo "See the [code signing policy](https://github.com/$REPO#code-signing-policy) (SignPath Foundation)."
+            echo "See the [code signing policy](https://github.com/$REPO#code-signing-policy)."
           } > notes.md
           gh release create "$TAG" dist/* --repo "$REPO" --title "LockLights $VERSION" \
             --notes-file notes.md --verify-tag

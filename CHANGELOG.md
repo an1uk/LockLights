@@ -5,6 +5,18 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## 1.5.5
+
+- LockLights sets up its tray indicators before optional startup work.
+  If Explorer is still starting, it retries tray and taskbar registration.
+- Settings keep the previous configuration if a save fails and explain
+  the error so you can try again.
+- LockLights updates existing tray icons in place during settings changes,
+  taskbar display changes and shell recovery. Windows manages which icons
+  appear in the visible tray.
+- The Windows setup installer’s Start menu shortcut opens Settings on the
+  first click.
+
 ## 1.5.4
 
 - Installer: updating the Command Palette Dock add-on now takes effect at
