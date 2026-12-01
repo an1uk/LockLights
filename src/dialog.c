@@ -99,7 +99,8 @@ static void ScaleTemplateFont(BYTE *copy, DWORD size, UINT percent)
 {
     if (size < 34 || percent == 100) return;
     WORD *words = (WORD *)(copy + 26), *end = (WORD *)(copy + (size & ~1U));
-    if (*words++ || *words++) return;
+    if (words[0] || words[1]) return;
+    words += 2;
     while (words < end && *words) words++;
     if (end - words >= 2) words[1] = (WORD)MulDiv(words[1], (int)percent, 100);
 }
@@ -1067,9 +1068,8 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
             }
             return TRUE;
         case IDOK:
-            if (!Apply(d)) return TRUE;
-            /* fall through */
         case IDCANCEL:
+            if (id == IDOK && !Apply(d)) return TRUE;
             if (STORE_EDITION && g_settings.taskButton && !g_reopen) {
                 ShowWindow(d, SW_MINIMIZE);
                 g_edit = g_settings;
