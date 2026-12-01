@@ -112,4 +112,10 @@ BEGIN
     369 "Afficher la notification sur l’écran de la fenêtre active"
     370 "Tester la notification"
     371 "Annoncer les changements de ces touches"
+    372 "Sélectionnez les touches et cliquez sur Appliquer ou OK. La synthèse vocale Windows fonctionne même si le Narrateur est désactivé."
+    373 "Ajoutez une voix de synthèse dans Windows pour activer les annonces."
+    374 "Vérifiez la sortie audio et le volume, puis réessayez la voix."
+    375 "Tester la voix"
+    376 "Paramètres de voix de Windows"
+    377 "Paramètres audio de Windows"
 END

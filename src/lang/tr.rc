@@ -106,4 +106,10 @@ BEGIN
     369 "Bildirimi etkin pencerenin ekranında göster"
     370 "Bildirimi dene"
     371 "Seçili kilit tuşlarının değişikliklerini seslendir"
+    372 "Tuşları seçip Uygula veya Tamam'a basın. Windows metin okuma sesi, Ekran Okuyucusu kapalıyken de çalışır."
+    373 "Duyuruları etkinleştirmek için Windows'a bir metin okuma sesi ekleyin."
+    374 "Ses çıkışını ve düzeyini kontrol edip sesi yeniden deneyin."
+    375 "Sesi dene"
+    376 "Windows konuşma ayarları"
+    377 "Windows ses ayarları"
 END

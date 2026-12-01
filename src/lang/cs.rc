@@ -105,4 +105,10 @@ BEGIN
     369 "Zobrazit oznámení na obrazovce aktivního okna"
     370 "Vyzkoušet oznámení"
     371 "Předčítat změny těchto kláves"
+    372 "Vyberte klávesy a stiskněte Použít nebo OK. Hlas Windows funguje i při vypnutém Předčítání."
+    373 "Chcete-li zapnout oznámení, přidejte ve Windows hlas pro převod textu na řeč."
+    374 "Zkontrolujte zvukový výstup a hlasitost a znovu vyzkoušejte hlas."
+    375 "Vyzkoušet hlas"
+    376 "Nastavení řeči ve Windows"
+    377 "Nastavení zvuku ve Windows"
 END

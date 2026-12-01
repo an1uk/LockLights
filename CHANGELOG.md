@@ -5,6 +5,11 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- Updates remember the PowerToys Command Palette Dock choice and skip its introductory prompt. The installer still explains the add-on when you first install LockLights and select it.
+- Settings now offers a voice test, explains how to apply spoken lock changes and points to Windows speech or sound settings when a voice or output is unavailable.
+
 ## 1.6.0
 
 - The experimental GitHub taskbar indicators recover when Explorer restarts or a display reconnects. When the taskbar is crowded, the notification area shows the lock states.

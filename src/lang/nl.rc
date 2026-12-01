@@ -105,4 +105,10 @@ BEGIN
     369 "Pop-up tonen op het scherm van het actieve venster"
     370 "Pop-up testen"
     371 "Wijzigingen van deze toetsen uitspreken"
+    372 "Kies toetsen en klik op Toepassen of OK. De Windows-stem werkt ook wanneer Verteller uitstaat."
+    373 "Voeg een tekst-naar-spraakstem toe aan Windows om meldingen te laten uitspreken."
+    374 "Controleer de geluidsuitvoer en het volume en test de stem opnieuw."
+    375 "Stem testen"
+    376 "Spraakinstellingen van Windows"
+    377 "Geluidsinstellingen van Windows"
 END

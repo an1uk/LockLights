@@ -2,6 +2,7 @@
 #include <windows.h>
 #include "settings.h"
 #include "icons.h"
+#include "speech.h"
 
 #define APP_NAME L"LockLights"
 #define APP_URL  L"https://github.com/an1uk/LockLights"
@@ -78,6 +79,9 @@ void Dialog_Show(void);
 void Dialog_StartMinimized(void);
 BOOL Dialog_HandleMessage(MSG *msg);
 void Dialog_UpdateStatus(void);
+void Dialog_SpeechFailed(void);
+SpeechAvailability App_CheckSpeech(void);
+void App_TestVoice(int lock);
 UINT App_SurfaceStatus(void);
 void App_StatusText(wchar_t *text, size_t count, BOOL compact);
 void Dialog_Close(void);

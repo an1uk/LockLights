@@ -105,4 +105,10 @@ BEGIN
     369 "Vis varselet på skjermen med det aktive vinduet"
     370 "Test varsel"
     371 "Les opp endringer for disse låsetastene"
+    372 "Velg taster og trykk på Bruk eller OK. Windows bruker en tekst-til-tale-stemme selv når Skjermleser er slått av."
+    373 "Legg til en tekst-til-tale-stemme i Windows for å få opplesing."
+    374 "Kontroller lydutgang og volum, og test stemmen på nytt."
+    375 "Test stemmen"
+    376 "Taleinnstillinger i Windows"
+    377 "Lydinnstillinger i Windows"
 END

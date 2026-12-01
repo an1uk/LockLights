@@ -6,6 +6,7 @@
 #include <strsafe.h>
 #include <stdio.h>
 #include "resource.h"
+#include "speech.h"
 
 static PROCESS_INFORMATION child;
 static HWND controller;
@@ -106,6 +107,32 @@ int wmain(int argc, wchar_t **argv)
     SendDlgItemMessageW(d, IDC_SURFACE, WM_GETTEXT, ARRAYSIZE(summary), (LPARAM)summary);
     CHECK(wcsstr(summary, L"Microsoft Store edition"));
     CHECK(IsDlgButtonChecked(d, IDC_SPEAK_BASE) == BST_UNCHECKED);
+    CHECK(IsWindowEnabled(GetDlgItem(d, IDC_SPEAK_BASE)));
+    SendDlgItemMessageW(d, IDC_TEST_VOICE, BM_CLICK, 0, 0);
+    GetWindowTextW(controller, title, ARRAYSIZE(title));
+    CHECK(!wcscmp(title, L"Caps Lock Off"));
+    CHECK((UINT_PTR)RemovePropW(controller, L"LockLights.TestSpeechCount") == 1);
+    CHECK(IsDlgButtonChecked(d, IDC_SPEAK_BASE) == BST_UNCHECKED);
+    CHECK(SetPropW(controller, L"LockLights.TestSpeechAvailability", (HANDLE)(UINT_PTR)SPEECH_NO_VOICE));
+    SendDlgItemMessageW(d, IDC_TEST_VOICE, BM_CLICK, 0, 0);
+    CHECK(!IsWindowEnabled(GetDlgItem(d, IDC_SPEAK_BASE)));
+    SendDlgItemMessageW(d, IDC_SPEECH_HINT, WM_GETTEXT, ARRAYSIZE(summary), (LPARAM)summary);
+    CHECK(wcsstr(summary, L"Add a Windows text-to-speech voice"));
+    CHECK(SetPropW(controller, L"LockLights.TestSpeechAvailability", (HANDLE)(UINT_PTR)SPEECH_NO_OUTPUT));
+    SendDlgItemMessageW(d, IDC_TEST_VOICE, BM_CLICK, 0, 0);
+    CHECK(!IsWindowEnabled(GetDlgItem(d, IDC_SPEAK_BASE + 1)));
+    SendDlgItemMessageW(d, IDC_SPEECH_SETTINGS, WM_GETTEXT, ARRAYSIZE(summary), (LPARAM)summary);
+    CHECK(wcsstr(summary, L"Windows sound settings"));
+    CHECK(!GetPropW(controller, L"LockLights.TestSpeechCount"));
+    RemovePropW(controller, L"LockLights.TestSpeechAvailability");
+    SendDlgItemMessageW(d, IDC_TEST_VOICE, BM_CLICK, 0, 0);
+    CHECK(IsWindowEnabled(GetDlgItem(d, IDC_SPEAK_BASE + 1)));
+    CHECK(SetPropW(controller, L"LockLights.TestPlaybackError", (HANDLE)(UINT_PTR)1));
+    SendMessageW(controller, WM_TIMER, 6, 0);
+    SendDlgItemMessageW(d, IDC_SPEECH_HINT, WM_GETTEXT, ARRAYSIZE(summary), (LPARAM)summary);
+    CHECK(wcsstr(summary, L"sound output and volume"));
+    RemovePropW(controller, L"LockLights.TestPlaybackError");
+    RemovePropW(controller, L"LockLights.TestSpeechCount");
     HWND beforePreview = GetForegroundWindow();
     SHORT beforeCaps = GetKeyState(VK_CAPITAL) & 1;
     SendDlgItemMessageW(d, IDC_POPUP_ACTIVE, BM_CLICK, 0, 0);

@@ -112,4 +112,10 @@ BEGIN
     369 "Mostrar el aviso en la pantalla de la ventana activa"
     370 "Probar aviso"
     371 "Anunciar cambios de estas teclas de bloqueo"
+    372 "Selecciona las teclas y pulsa Aplicar o Aceptar. Se usa una voz de Windows incluso con el Narrador desactivado."
+    373 "Añade una voz de texto a voz en Windows para activar los avisos."
+    374 "Comprueba la salida y el volumen del sonido y vuelve a probar la voz."
+    375 "Probar voz"
+    376 "Configuración de voz de Windows"
+    377 "Configuración de sonido de Windows"
 END

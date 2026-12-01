@@ -104,4 +104,10 @@ BEGIN
     369 "Vis pop op på det aktive vindues skærm"
     370 "Test pop op"
     371 "Læs ændringer af disse låsetaster op"
+    372 "Vælg taster, og tryk på Anvend eller OK. Windows bruger en oplæsningsstemme, også når Oplæser er slået fra."
+    373 "Tilføj en tekst-til-tale-stemme i Windows for at aktivere oplæsning."
+    374 "Kontrollér lydudgang og lydstyrke, og prøv stemmen igen."
+    375 "Prøv stemmen"
+    376 "Taleindstillinger i Windows"
+    377 "Lydindstillinger i Windows"
 END
