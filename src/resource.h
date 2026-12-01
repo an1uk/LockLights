@@ -2,9 +2,9 @@
 
 #define APP_VER_MAJOR   1
 #define APP_VER_MINOR   5
-#define APP_VER_PATCH   1
+#define APP_VER_PATCH   2
 #ifndef APP_VERSION     /* test builds may override, e.g. to exercise updates */
-#define APP_VERSION     "1.5.1"
+#define APP_VERSION     "1.5.2"
 #endif
 
 #define IDI_APP         1

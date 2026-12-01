@@ -5,10 +5,10 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.5.2
 
 - **Indicators on the taskbar (experimental, off by default)**: wide "Caps
-  Lock On" indicators drawn on the taskbar next to the notification area,
+  On" indicators drawn on the taskbar next to the notification area,
   sized from the taskbar (two lines, one line or icons only). While shown,
   the tray keeps one LockLights icon for Settings instead of the indicator
   icons.
@@ -16,6 +16,8 @@ provenance for each version are on the
 - **Pop-up position**: show the pop-up at the top, a third of the way down,
   in the centre, two thirds of the way down or at the bottom of the screen (Settings > Behaviour, under
   the pop-up option).
+
+- The Command Palette Dock add-on uses short names ("Caps", "Num").
 
 ## 1.5.1
 
