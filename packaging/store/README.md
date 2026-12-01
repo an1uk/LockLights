@@ -1,6 +1,6 @@
 # LockLights Microsoft Store edition
 
-The Store edition builds the native app for x64 and ARM64 and uses standard tray indicators. Microsoft handles updates and signs the package after certification. The existing Inno Setup installer and portable ZIPs are built separately.
+The Store edition builds the native app for x64 and ARM64 and uses standard tray indicators. Users can opt into a running-app taskbar button that restores Settings and shows lock states in its window title. Microsoft handles updates and signs the package after certification. The existing Inno Setup installer and portable ZIPs are built separately.
 
 ## Build
 
@@ -14,7 +14,7 @@ pwsh -File packaging/store/build.ps1 -PackageName 'PACKAGE_NAME_FROM_PARTNER_CEN
 
 The output is `build/store/LockLights-<version>.0.msixbundle`. For a local build use `LockLights.LocalTest` and `CN=LockLights Local Test` as a distinct identity. Use a test VM for package registration, then a [private Store audience](https://learn.microsoft.com/windows/apps/publish/publish-your-app/msix/visibility-options) to test Microsoft's signed build.
 
-The Start menu entry opens Settings. After the first launch, users can enable **LockLights** in Windows **Settings > Apps > Startup**. Automatic launch stays quiet. Before switching editions, close the current copy and turn off its startup entry. The two editions use separate settings files and share a single running instance per Windows session.
+The Start menu entry opens Settings. After the first launch, users can enable **LockLights** in Windows **Settings > Apps > Startup**. Automatic launch stays quiet. With the taskbar button enabled, Settings starts minimised. The Windows taskbar label preference controls whether its title is visible beside the icon. Before switching editions, close the current copy and turn off its startup entry. The two editions use separate settings files and share a single running instance per Windows session.
 
 ## Draft Store listing
 

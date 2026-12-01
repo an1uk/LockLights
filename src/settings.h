@@ -36,6 +36,7 @@ typedef struct {
     int      popupPos;    /* POS_*: where the pop-up appears            */
     BOOL     combine;     /* all indicators in one tray icon            */
     BOOL     taskbarBand; /* experimental: indicators on the taskbar    */
+    BOOL     taskButton;  /* Store: keep a Settings button on the taskbar */
     int      bandOn;      /* BANDON_*: on which taskbars                */
     wchar_t  bandMonitor[MON_PATH_MAX];     /* BANDON_MONITOR: which one */
     wchar_t  bandMonitorName[MON_NAME_MAX]; /* its model name           */

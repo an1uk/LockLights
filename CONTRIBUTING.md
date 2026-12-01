@@ -25,6 +25,10 @@ Reports are usually acknowledged within a week.
    powershell -ExecutionPolicy Bypass -File tests/run-tests.ps1
    ```
 
+   For Settings or taskbar changes, add `-StoreWindow -TaskbarWindow` to
+   the test command. The window tests run on private desktops with temporary
+   settings and can run alongside an installed copy.
+
 3. Open a pull request describing what changed and why.
 
 By contributing you agree that your contribution is licensed under the

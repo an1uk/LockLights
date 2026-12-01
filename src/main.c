@@ -32,8 +32,13 @@
 #include "band.h"
 #include "resource.h"
 
+#ifdef LOCKLIGHTS_WINDOW_TEST
+#define WND_CLASS     L"LockLightsWindowTestWnd"
+#define MUTEX_NAME    L"Local\\LockLights.WindowTest"
+#else
 #define WND_CLASS     L"LockLightsWnd"
 #define MUTEX_NAME    L"Local\\LockLights.SingleInstance"
+#endif
 
 #define COMBINED_ID   100 /* tray icon id in combined mode (separate: lock index) */
 #define APP_ID        101 /* plain app icon while the taskbar band shows the locks */
@@ -60,6 +65,7 @@ static int      g_iconSize;
 static COLORREF g_tbColor;              /* taskbar colour the icons suit       */
 static BOOL     g_hc;                   /* high contrast when icons were built */
 static BOOL     g_state[LOCK_COUNT];
+static BOOL     g_observed[LOCK_COUNT]; /* last read from the keyboard, before Keep correction */
 static BOOL     g_added[LOCK_COUNT];
 static BOOL     g_hidden[LOCK_COUNT];
 static BOOL     g_combinedAdded, g_combinedHidden;
@@ -76,7 +82,7 @@ static UINT     g_msgToggle;            /* add-on asks: toggle lock wParam */
 
 /* ---- strings ----------------------------------------------------------- */
 
-static struct { UINT id; wchar_t *s; } g_strings[128];
+static struct { UINT id; wchar_t *s; } g_strings[160];
 static int g_stringCount;
 
 /* Find string `id` in one language's string table. String tables are
@@ -103,15 +109,14 @@ const wchar_t *App_Str(UINT id)
     if (!res) res = FindString(id, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), &len);
     if (!res) len = 0;
 
+    if (g_stringCount == (int)ARRAYSIZE(g_strings)) return L"";
     wchar_t *s = HeapAlloc(GetProcessHeap(), 0, ((size_t)len + 1) * sizeof(wchar_t));
     if (!s) return L"";
     if (len > 0) memcpy(s, res, (size_t)len * sizeof(wchar_t));
     s[len] = 0;
-    if (g_stringCount < (int)ARRAYSIZE(g_strings)) {
-        g_strings[g_stringCount].id = id;
-        g_strings[g_stringCount].s  = s;
-        g_stringCount++;
-    }
+    g_strings[g_stringCount].id = id;
+    g_strings[g_stringCount].s  = s;
+    g_stringCount++;
     return s;
 }
 
@@ -167,6 +172,23 @@ static DWORD RegDword(const wchar_t *key, const wchar_t *value, DWORD def)
         return def;
     return v;
 }
+
+static UINT g_textScale;
+
+UINT App_TextScale(void)
+{
+#ifdef LOCKLIGHTS_TEST_TEXT_SCALE
+    g_textScale = LOCKLIGHTS_TEST_TEXT_SCALE;
+    return g_textScale;
+#else
+    if (!g_textScale) {
+        DWORD value = RegDword(L"Software\\Microsoft\\Accessibility", L"TextScaleFactor", 100);
+        g_textScale = max(100U, min(value, 225U));
+    }
+    return g_textScale;
+#endif
+}
+
 
 BOOL App_HighContrast(void)
 {
@@ -596,10 +618,26 @@ static BOOL AnyKept(void)
     return FALSE;
 }
 
+void App_StatusText(wchar_t *text, size_t count, BOOL compact)
+{
+    text[0] = 0;
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        if (compact && !g_settings.lock[i].show) continue;
+        wchar_t line[96];
+        StringCchPrintfW(line, ARRAYSIZE(line), App_Str(compact ? IDS_OSD_FMT : IDS_TIP_FMT),
+                         compact ? Locks_ShortName(i) : Locks_Name(i), App_Str(g_observed[i] ? IDS_ON : IDS_OFF));
+        Lang_Embed(line, ARRAYSIZE(line));
+        if (*text) StringCchCatW(text, count, compact ? L" \x00b7 " : L"   ");
+        StringCchCatW(text, count, line);
+    }
+}
+
 static void Refresh(BOOL force)
 {
     BOOL now[LOCK_COUNT];
     Locks_Read(now);
+    BOOL observedChange = memcmp(now, g_observed, sizeof now) != 0;
+    memcpy(g_observed, now, sizeof now);
     /* A held lock that was changed is put straight back. Its icon keeps
      * the held state meanwhile, so it doesn't flicker or pop up; a second
      * look confirms the press worked. */
@@ -617,6 +655,7 @@ static void Refresh(BOOL force)
             if (g_settings.lock[i].show) changed = i;
         }
     }
+    if (any || observedChange) Dialog_UpdateStatus();
     if (!any) return;
     TrayUpdateAll();
     if (!STORE_EDITION && g_settings.taskbarBand) Band_Update(g_state);
@@ -674,6 +713,8 @@ void App_IndicatorClick(int lock)
 static void Rebuild(void)
 {
     Locks_Read(g_state);
+    memcpy(g_observed, g_state, sizeof g_state);
+    Dialog_UpdateStatus();
     BuildIcons();
     g_retries = 0;
     TrayUpdateAll();
@@ -715,6 +756,14 @@ void App_InitLinkControl(void)
 
 static void Command(UINT cmd)
 {
+    if (cmd >= IDM_LOCK_BASE && cmd < IDM_LOCK_BASE + LOCK_COUNT) {
+        int i = (int)(cmd - IDM_LOCK_BASE);
+        if (g_settings.clickToggle && g_settings.lock[i].show && g_settings.lock[i].keep == KEEP_ANY) {
+            Locks_Toggle(i);
+            ScheduleRefresh();
+        } else Dialog_Show();
+        return;
+    }
     switch (cmd) {
     case IDM_SETTINGS:       Dialog_Show(); break;
     case IDM_ABOUT:          App_ShowAbout(NULL); break;
@@ -738,6 +787,18 @@ static void ShowMenu(int x, int y)
         AppendMenuW(m, MF_STRING, IDM_UPDATE_INSTALL, item);
         AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     }
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        if (!g_settings.lock[i].show) continue;
+        wchar_t state[128], item[192];
+        StringCchPrintfW(state, ARRAYSIZE(state), App_Str(IDS_TIP_FMT), Locks_Name(i),
+                         App_Str(g_observed[i] ? IDS_ON : IDS_OFF));
+        BOOL canToggle = g_settings.clickToggle && g_settings.lock[i].keep == KEEP_ANY;
+        if (canToggle)
+            StringCchPrintfW(item, ARRAYSIZE(item), L"%s (%s)", state, App_Str(IDS_DOCK_TOGGLE));
+        AppendMenuW(m, MF_STRING,
+                    IDM_LOCK_BASE + (UINT)i, canToggle ? item : state);
+    }
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, IDM_SETTINGS,     App_Str(IDS_MENU_SETTINGS));
     if (!STORE_EDITION) AppendMenuW(m, MF_STRING, IDM_UPDATE_CHECK, App_Str(IDS_MENU_UPDATE_CHECK));
     AppendMenuW(m, MF_STRING, IDM_ABOUT,        App_Str(IDS_MENU_ABOUT));
@@ -808,6 +869,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case NIN_KEYSELECT:
             if (id == APP_ID) {
                 Dialog_Show(); /* the plain icon is only for Settings */
+            } else if (id == COMBINED_ID && LOWORD(lp) == NIN_KEYSELECT && g_settings.clickToggle) {
+                ShowMenu(GET_X_LPARAM(wp), GET_Y_LPARAM(wp));
             } else if (g_settings.clickToggle) {
                 int lock = id == COMBINED_ID ? CombinedHit(GET_X_LPARAM(wp), GET_Y_LPARAM(wp))
                                              : (int)id;
@@ -854,6 +917,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_DWMCOLORIZATIONCOLORCHANGED:
         /* Scaling, light/dark theme, accent colour or high contrast may
          * have changed: rebuild only if something the icons use did. */
+        if (msg == WM_SETTINGCHANGE) g_textScale = 0;
         if (msg == WM_SETTINGCHANGE || msg == WM_SYSCOLORCHANGE) Theme_UpdateMenus();
         if (App_TrayIconSize() != g_iconSize || App_TaskbarColor() != g_tbColor ||
             App_HighContrast() != g_hc) {
@@ -861,7 +925,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             TrayUpdateAll();
             SyncBand();
             App_Trim();
-        } else if (msg == WM_DISPLAYCHANGE && g_settings.taskbarBand) {
+        } else if ((msg == WM_DISPLAYCHANGE || msg == WM_SETTINGCHANGE) && g_settings.taskbarBand) {
             SyncBand();   /* screens added, removed or rearranged */
         }
         break;
@@ -991,16 +1055,21 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
                                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     WTSRegisterSessionNotification(g_hwnd, NOTIFY_FOR_THIS_SESSION);
 
+#ifndef LOCKLIGHTS_WINDOW_TEST
     if (!STORE_EDITION) Autostart_Repair();
+#endif
     Theme_UpdateMenus();
     if (!STORE_EDITION) ScheduleUpdates();
     if (wantSettings) PostMessageW(g_hwnd, WM_APP_SHOWSETTINGS, 0, 0);
+
+    else if (STORE_EDITION && g_settings.taskButton) Dialog_StartMinimized();
 
     /* Start-up work is done; hand unused pages back to Windows. */
     App_Trim();
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (Dialog_HandleMessage(&msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }

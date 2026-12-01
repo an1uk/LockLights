@@ -6,7 +6,8 @@ param(
     [switch]$Werror,
     [switch]$Debug,
     [switch]$Store,
-    [string[]]$Define = @()
+    [string[]]$Define = @(),
+    [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
 
@@ -39,6 +40,7 @@ if (-not $cc -or -not $windres) {
 $root = $PSScriptRoot
 $src  = Join-Path $root 'src'
 $out  = Join-Path $root $(if ($Store) { "build\store\bin\$Arch" } else { "build\$Arch" })
+if ($OutputDirectory) { $out = [IO.Path]::GetFullPath($OutputDirectory) }
 $editionFlags = @()
 if ($Store) { $editionFlags += '-DLOCKLIGHTS_STORE' }
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -64,7 +66,7 @@ else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections',
 
 $sources = Get-ChildItem $src -Filter *.c | ForEach-Object FullName
 $libs    = '-luser32', '-lgdi32', '-lshell32', '-lcomdlg32', '-ladvapi32', '-lwtsapi32',
-           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32'
+           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32', '-luuid'
 # DLLs needed only now and then (update checks, the colour picker, the
 # Settings window's theming, COM for finding secondary taskbars' clocks)
 # load on first use instead of at start-up.

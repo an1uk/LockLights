@@ -59,6 +59,10 @@
 #define IDC_TASKBARBAND  1132
 #define IDC_BANDON       1133
 #define IDC_LBL_BANDON   1134
+#define IDC_TRAY_SETTINGS 1135
+#define IDC_STATUS        1136
+#define IDC_STATUS_LABEL  1137
+#define IDC_TASKBUTTON    1138
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -77,6 +81,7 @@
 #define IDM_EXIT            2003
 #define IDM_UPDATE_CHECK    2004
 #define IDM_UPDATE_INSTALL  2005
+#define IDM_LOCK_BASE       2020   /* + lock index */
 #define IDM_PRESET_BASE     2100   /* + preset index */
 #define IDM_LCOLOR_SHARED   2110   /* a lock's colour menu: use the shared one */
 #define IDM_LCOLOR_PRESET   2111   /* + preset index */
@@ -173,3 +178,10 @@
 #define IDS_DOCK_NOTRUNNING 350   /* "Not running" */
 #define IDS_DOCK_START      351   /* "Start LockLights" */
 #define IDS_DOCK_TOGGLE     352   /* "Turn on or off" */
+#define IDS_TRAY_SETTINGS   353
+#define IDS_STATUS          354
+#define IDS_KEEP_FREE       355
+#define IDS_TASKBUTTON      356
+#define IDS_TIP_COMBINE     357
+#define IDS_TIP_DISPLAY     358
+#define IDS_TRAY_GUIDE      359

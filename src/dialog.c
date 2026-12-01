@@ -1,9 +1,10 @@
-/* Settings and About windows. They only exist while open, so they cost
- * nothing the rest of the time. Both follow light/dark mode and high
- * contrast through theme.c. */
+/* Native Settings and About windows. The optional Store taskbar button
+ * is the real Settings window, minimised while the user is elsewhere. */
 
+#define COBJMACROS
 #include <string.h>
 #include <windows.h>
+#include <oleacc.h>
 #include <commdlg.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -33,6 +34,8 @@ static BOOL     g_loading;   /* ignore change notifications while filling */
 static BOOL     g_reopen;    /* Apply changed the reading direction        */
 static COLORREF g_custom[16];
 static HFONT    g_headingFont;
+static IAccPropServices *g_acc;
+static BOOL g_comInitialized, g_fitOnRestore;
 
 /* ---- shared helpers ------------------------------------------------------ */
 
@@ -91,28 +94,122 @@ static void OpenLink(const NMHDR *nh)
 
 static void DrawDivider(const DRAWITEMSTRUCT *di);
 
+/* Both in-app DIALOGEX resources use default menu/class and DS_SETFONT. */
+static void ScaleTemplateFont(BYTE *copy, DWORD size, UINT percent)
+{
+    if (size < 34 || percent == 100) return;
+    WORD *words = (WORD *)(copy + 26), *end = (WORD *)(copy + (size & ~1U));
+    if (*words++ || *words++) return;
+    while (words < end && *words) words++;
+    if (end - words >= 2) words[1] = (WORD)MulDiv(words[1], (int)percent, 100);
+}
+
+/* At large text sizes a dialog may exceed the work area. Keep its
+ * full-size controls and let the user reach them by scroll bar or Tab. */
+static void FitDialog(HWND d)
+{
+    RECT win, client;
+    MONITORINFO mi = { .cbSize = sizeof mi };
+    if (!GetMonitorInfoW(MonitorFromWindow(d, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    GetWindowRect(d, &win);
+    GetClientRect(d, &client);
+    int w = min(win.right - win.left, mi.rcWork.right - mi.rcWork.left);
+    int h = min(win.bottom - win.top, mi.rcWork.bottom - mi.rcWork.top);
+    if (w == win.right - win.left && h == win.bottom - win.top) return;
+    BOOL horizontal = w < win.right - win.left, vertical = h < win.bottom - win.top;
+    int dpi = (int)GetDpiForWindow(d);
+    if (vertical && w - GetSystemMetricsForDpi(SM_CXVSCROLL, dpi) < win.right - win.left) horizontal = TRUE;
+    if (horizontal && h - GetSystemMetricsForDpi(SM_CYHSCROLL, dpi) < win.bottom - win.top) vertical = TRUE;
+    SetWindowLongPtrW(d, GWL_STYLE, GetWindowLongPtrW(d, GWL_STYLE) |
+                      (horizontal ? WS_HSCROLL : 0) | (vertical ? WS_VSCROLL : 0));
+    SetWindowPos(d, NULL, max(mi.rcWork.left, min(win.left, mi.rcWork.right - w)),
+                 max(mi.rcWork.top, min(win.top, mi.rcWork.bottom - h)), w, h,
+                 SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+    RECT view;
+    GetClientRect(d, &view);
+    SCROLLINFO info = { .cbSize = sizeof info, .fMask = SIF_RANGE | SIF_PAGE };
+    if (horizontal) {
+        info.nMax = client.right - 1; info.nPage = (UINT)view.right;
+        SetScrollInfo(d, SB_HORZ, &info, TRUE);
+    }
+    if (vertical) {
+        info.nMax = client.bottom - 1; info.nPage = (UINT)view.bottom;
+        SetScrollInfo(d, SB_VERT, &info, TRUE);
+    }
+}
+
+static void ScrollBy(HWND d, int bar, int delta)
+{
+    int before = GetScrollPos(d, bar);
+    SetScrollPos(d, bar, before + delta, TRUE);
+    int move = before - GetScrollPos(d, bar);
+    if (move) ScrollWindowEx(d, bar == SB_HORZ ? move : 0, bar == SB_VERT ? move : 0,
+                             NULL, NULL, NULL, NULL, SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE);
+}
+
+static BOOL ScrollDialog(HWND d, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg != WM_HSCROLL && msg != WM_VSCROLL && msg != WM_MOUSEWHEEL) return FALSE;
+    int bar = msg == WM_HSCROLL ? SB_HORZ : SB_VERT;
+    if (!(GetWindowLongPtrW(d, GWL_STYLE) & (bar == SB_HORZ ? WS_HSCROLL : WS_VSCROLL))) return FALSE;
+    int step = MulDiv(24, (int)GetDpiForWindow(d), 96);
+    if (msg == WM_MOUSEWHEEL) {
+        ScrollBy(d, bar, -GET_WHEEL_DELTA_WPARAM(wp) * step / WHEEL_DELTA);
+        return TRUE;
+    }
+    if (lp) return FALSE; /* a child control's own scrollbar */
+    SCROLLINFO si = { .cbSize = sizeof si, .fMask = SIF_ALL };
+    GetScrollInfo(d, bar, &si);
+    int delta = 0;
+    switch (LOWORD(wp)) {
+    case SB_LINEUP: delta = -step; break;
+    case SB_LINEDOWN: delta = step; break;
+    case SB_PAGEUP: delta = -(int)si.nPage; break;
+    case SB_PAGEDOWN: delta = (int)si.nPage; break;
+    case SB_THUMBTRACK: case SB_THUMBPOSITION: delta = si.nTrackPos - si.nPos; break;
+    case SB_TOP: delta = -si.nPos; break;
+    case SB_BOTTOM: delta = si.nMax - si.nPos; break;
+    }
+    ScrollBy(d, bar, delta);
+    return TRUE;
+}
+
 /* Run a dialog, mirrored for right-to-left languages. Windows' process
  * default layout doesn't reach dialogs made from a template, so set
  * WS_EX_LAYOUTRTL in a copy of the template; the controls inherit it. */
-static INT_PTR RunDialog(int id, HWND owner, DLGPROC proc)
+static INT_PTR RunDialog(int id, HWND owner, DLGPROC proc, BOOL quiet)
 {
-    if (!Lang_IsRtl())
-        return DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(id), owner, proc, 0);
+    BOOL modeless = id == IDD_SETTINGS;
     HRSRC   res  = FindResourceW(g_hInst, MAKEINTRESOURCEW(id), (LPCWSTR)RT_DIALOG);
     DWORD   size = res ? SizeofResource(g_hInst, res) : 0;
     const void *tpl = res ? LockResource(LoadResource(g_hInst, res)) : NULL;
-    void   *copy = size ? HeapAlloc(GetProcessHeap(), 0, size) : NULL;
+    UINT scale = App_TextScale();
+    void   *copy = (quiet || Lang_IsRtl() || scale != 100) && size ? HeapAlloc(GetProcessHeap(), 0, size) : NULL;
     if (!tpl || !copy || size < 16) {
         if (copy) HeapFree(GetProcessHeap(), 0, copy);
+        if (quiet) return 0; /* Keep the tray usable if a quiet window cannot be prepared. */
+        if (modeless) return (INT_PTR)CreateDialogParamW(g_hInst, MAKEINTRESOURCEW(id), owner, proc, 0);
         return DialogBoxParamW(g_hInst, MAKEINTRESOURCEW(id), owner, proc, 0);
     }
     memcpy(copy, tpl, size);
     /* DLGTEMPLATEEX: dlgVer, signature (WORDs), helpID, exStyle (DWORDs). */
     DWORD exStyle;
     memcpy(&exStyle, (BYTE *)copy + 8, sizeof exStyle);
-    exStyle |= WS_EX_LAYOUTRTL;
+    if (Lang_IsRtl()) exStyle |= WS_EX_LAYOUTRTL;
+    if (quiet) {
+        /* The package activation contract may supply its own first
+         * ShowWindow command. Create the window minimised and explicitly
+         * non-activating before Windows creates any of its controls. */
+        DWORD style;
+        memcpy(&style, (BYTE *)copy + 12, sizeof style);
+        style |= WS_MINIMIZE;
+        memcpy((BYTE *)copy + 12, &style, sizeof style);
+        exStyle |= WS_EX_NOACTIVATE;
+    }
+    ScaleTemplateFont((BYTE *)copy, size, scale);
     memcpy((BYTE *)copy + 8, &exStyle, sizeof exStyle);
-    INT_PTR r = DialogBoxIndirectParamW(g_hInst, (LPCDLGTEMPLATEW)copy, owner, proc, 0);
+    INT_PTR r = modeless ? (INT_PTR)CreateDialogIndirectParamW(g_hInst, (LPCDLGTEMPLATEW)copy, owner, proc, quiet)
+                         : DialogBoxIndirectParamW(g_hInst, (LPCDLGTEMPLATEW)copy, owner, proc, 0);
     HeapFree(GetProcessHeap(), 0, copy);
     return r;
 }
@@ -125,6 +222,7 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
     static HFONT titleFont, headingFont;
     static HICON bigIcon;
     INT_PTR ret;
+    if (ScrollDialog(d, msg, wp, lp)) return TRUE;
     if (ThemeMessage(d, msg, wp, lp, &ret)) return ret;
 
     switch (msg) {
@@ -154,6 +252,7 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         SetLinkText(d, IDC_LINK_GITHUB, APP_URL, L"github.com/an1uk/LockLights");
         SetLinkText(d, IDC_LINK_KOFI, L"https://ko-fi.com/V7G62BKPFF", App_Str(IDS_ABOUT_KOFI));
         Theme_ApplyDialog(d);
+        FitDialog(d);
         SetForegroundWindow(d);
         return TRUE;
     }
@@ -195,7 +294,7 @@ void App_ShowAbout(HWND owner)
     if (open) return;
     open = TRUE;
     App_InitLinkControl();
-    RunDialog(IDD_ABOUT, owner, AboutProc);
+    RunDialog(IDD_ABOUT, owner, AboutProc, FALSE);
     open = FALSE;
     if (!owner) App_Trim(); /* opened from the tray; Settings trims itself */
 }
@@ -208,7 +307,8 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_HDR_BASE + 2, IDS_HDR_BEHAVIOUR },  { IDC_HDR_BASE + 3, IDS_HDR_PREVIEW },
     { IDC_LBL_SHOW, IDS_COL_SHOW },  { IDC_LBL_ONLABEL, IDS_COL_ON },
     { IDC_LBL_OFFLABEL, IDS_COL_OFF }, { IDC_LBL_HIDE, IDS_COL_HIDE },
-    { IDC_LBL_COLOR, IDS_COL_COLOR }, { IDC_LBL_KEEP, IDS_COL_KEEP },
+    { IDC_LBL_COLOR, IDS_COL_COLOR }, { IDC_STATUS_LABEL, IDS_STATUS },
+    { IDC_TASKBUTTON, IDS_TASKBUTTON },
     { IDC_LBL_ON, IDS_LBL_ON }, { IDC_LBL_OFF, IDS_LBL_OFF }, { IDC_LBL_TEXT, IDS_LBL_TEXT },
     { IDC_PRESETS, IDS_BTN_PRESETS },
     { IDC_LBL_ONSTYLE, IDS_LBL_ONSTYLE }, { IDC_LBL_OFFSTYLE, IDS_LBL_OFFSTYLE },
@@ -238,31 +338,119 @@ static void SetKeepTip(HWND d)
     }
     if (Theme_IsDark()) SetWindowTheme(g_tip, L"DarkMode_Explorer", NULL);
     else                SetWindowTheme(g_tip, NULL, NULL);
-    int ids[1 + LOCK_COUNT];
+    int ids[3 + LOCK_COUNT];
     ids[0] = IDC_LBL_KEEP;
     for (int i = 0; i < LOCK_COUNT; i++) ids[1 + i] = IDC_KEEP_BASE + i;
-    for (int k = 0; k < 1 + LOCK_COUNT; k++) {
+    ids[1 + LOCK_COUNT] = IDC_COMBINE;
+    ids[2 + LOCK_COUNT] = IDC_BANDON;
+    for (size_t k = 0; k < ARRAYSIZE(ids); k++) {
         TTTOOLINFOW ti;
         ZeroMemory(&ti, sizeof ti);
         ti.cbSize = sizeof ti;
         ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS | (Lang_IsRtl() ? TTF_RTLREADING : 0);
         ti.hwnd = d;
         ti.uId = (UINT_PTR)GetDlgItem(d, ids[k]);
-        ti.lpszText = (LPWSTR)App_Str(IDS_TIP_KEEP);
+        ti.lpszText = (LPWSTR)App_Str(ids[k] == IDC_COMBINE ? IDS_TIP_COMBINE :
+                                      ids[k] == IDC_BANDON ? IDS_TIP_DISPLAY : IDS_TIP_KEEP);
         if (!ti.uId) continue;
         /* Add once; afterwards just change the text (language switch). */
         SendMessageW(g_tip, fresh ? TTM_ADDTOOLW : TTM_UPDATETIPTEXTW, 0, (LPARAM)&ti);
     }
 }
 
+/* Native controls supply their own role, value and state. Supply the
+ * row/column names that Windows cannot infer from this grid. */
+static void Describe(HWND d, int id, MSAAPROPID property, const wchar_t *text)
+{
+    HWND h = GetDlgItem(d, id);
+    if (h && g_acc) IAccPropServices_SetHwndPropStr(g_acc, h, OBJID_CLIENT, CHILDID_SELF, property, text);
+}
+
+static BOOL CALLBACK ClearAnnotations(HWND h, LPARAM unused)
+{
+    (void)unused;
+    const MSAAPROPID props[] = { PROPID_ACC_NAME, PROPID_ACC_DESCRIPTION };
+    IAccPropServices_ClearHwndProps(g_acc, h, OBJID_CLIENT, CHILDID_SELF, props, ARRAYSIZE(props));
+    return TRUE;
+}
+
+static void DescribeSwatch(HWND d, int id, COLORREF color)
+{
+    wchar_t value[16];
+    StringCchPrintfW(value, ARRAYSIZE(value), L"#%02X%02X%02X",
+                     GetRValue(color), GetGValue(color), GetBValue(color));
+    Describe(d, id, PROPID_ACC_DESCRIPTION, value);
+}
+
+static void DescribeColors(HWND d)
+{
+    for (int i = 0; i < LOCK_COUNT; i++)
+        DescribeSwatch(d, IDC_LCOLOR_BASE + i, Settings_LockColor(&g_edit, i));
+    DescribeSwatch(d, IDC_COLOR_ON, g_edit.onColor);
+    DescribeSwatch(d, IDC_COLOR_OFF, g_edit.offColor);
+    DescribeSwatch(d, IDC_COLOR_TEXT, g_edit.textColor);
+}
+
+static void DescribeControls(HWND d)
+{
+    static const struct { int base; UINT label; } cols[] = {
+        {IDC_SHOW_BASE, IDS_COL_SHOW}, {IDC_ON_BASE, IDS_COL_ON}, {IDC_OFF_BASE, IDS_COL_OFF},
+        {IDC_HIDE_BASE, IDS_COL_HIDE}, {IDC_LCOLOR_BASE, IDS_COL_COLOR}, {IDC_KEEP_BASE, IDS_COL_KEEP}
+    };
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        for (size_t k = 0; k < ARRAYSIZE(cols); k++) {
+            wchar_t name[128];
+            StringCchPrintfW(name, ARRAYSIZE(name), L"%s, %s", Locks_Name(i), App_Str(cols[k].label));
+            Describe(d, cols[k].base + i, PROPID_ACC_NAME, name);
+        }
+        Describe(d, IDC_KEEP_BASE + i, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_KEEP));
+    }
+    static const struct { int id; UINT label; } named[] = {
+        {IDC_STYLE, IDS_LBL_ONSTYLE}, {IDC_OFFSTYLE, IDS_LBL_OFFSTYLE}, {IDC_LANGUAGE, IDS_LBL_LANGUAGE},
+        {IDC_POPUPPOS, IDS_LBL_POPUPPOS}, {IDC_BANDON, IDS_LBL_BANDON}, {IDC_STATUS, IDS_STATUS}
+    };
+    for (size_t k = 0; k < ARRAYSIZE(named); k++)
+        Describe(d, named[k].id, PROPID_ACC_NAME, App_Str(named[k].label));
+    static const UINT swatches[] = { IDS_LBL_ON, IDS_LBL_OFF, IDS_LBL_TEXT };
+    for (size_t k = 0; k < ARRAYSIZE(swatches); k++) {
+        wchar_t label[96];
+        StringCchPrintfW(label, ARRAYSIZE(label), L"%s %s", App_Str(IDS_COL_COLOR), App_Str(swatches[k]));
+        Describe(d, IDC_COLOR_ON + (int)k, PROPID_ACC_NAME, label);
+    }
+    Describe(d, IDC_LBL_KEEP, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_KEEP));
+    Describe(d, IDC_BANDON, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_DISPLAY));
+    Describe(d, IDC_COMBINE, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_COMBINE));
+}
+
+void Dialog_UpdateStatus(void)
+{
+    if (!g_dlg) return;
+    wchar_t text[512], current[512];
+    App_StatusText(text, ARRAYSIZE(text), FALSE);
+    GetDlgItemTextW(g_dlg, IDC_STATUS, current, ARRAYSIZE(current));
+    if (lstrcmpW(text, current)) SetDlgItemTextW(g_dlg, IDC_STATUS, text);
+    if (STORE_EDITION && g_settings.taskButton) {
+        wchar_t compact[384];
+        App_StatusText(compact, ARRAYSIZE(compact), TRUE);
+        StringCchPrintfW(text, ARRAYSIZE(text), L"%s \x2013 %s", compact, App_Str(IDS_DLG_TITLE));
+    } else StringCchCopyW(text, ARRAYSIZE(text), App_Str(IDS_DLG_TITLE));
+    GetWindowTextW(g_dlg, current, ARRAYSIZE(current));
+    if (lstrcmpW(text, current)) SetWindowTextW(g_dlg, text);
+}
+
 static void SetSettingsText(HWND d)
 {
-    SetWindowTextW(d, App_Str(IDS_DLG_TITLE));
+    Dialog_UpdateStatus();
     for (size_t k = 0; k < ARRAYSIZE(SETTINGS_TEXT); k++)
         SetDlgItemTextW(d, SETTINGS_TEXT[k].ctl, App_Str(SETTINGS_TEXT[k].str));
     SetLinkText(d, IDC_TOGGLEKEYS, NULL, App_Str(IDS_LINK_TOGGLEKEYS));
     SetLinkText(d, IDC_ABOUT, NULL, App_Str(IDS_LINK_ABOUT));
+    wchar_t help[96];
+    StringCchPrintfW(help, ARRAYSIZE(help), L"%s (?)", App_Str(IDS_COL_KEEP));
+    SetLinkText(d, IDC_LBL_KEEP, NULL, help);
+    SetLinkText(d, IDC_TRAY_SETTINGS, NULL, App_Str(IDS_TRAY_SETTINGS));
     SetKeepTip(d);
+    DescribeControls(d);
 }
 
 static void FillCombo(HWND combo, UINT firstStr, int count, int sel)
@@ -366,10 +554,10 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
         SendDlgItemMessageW(d, IDC_OFF_BASE + i, EM_SETLIMITTEXT, LABEL_MAX - 1, 0);
         SetDlgItemTextW(d, IDC_ON_BASE + i,  s->lock[i].on);
         SetDlgItemTextW(d, IDC_OFF_BASE + i, s->lock[i].off);
-        /* Keep: "-", On, Off. Locks that can't be held stay at "-". */
+        /* Free, On, Off. Only safe-to-hold keys enable the selector. */
         HWND keep = GetDlgItem(d, IDC_KEEP_BASE + i);
         SendMessageW(keep, CB_RESETCONTENT, 0, 0);
-        SendMessageW(keep, CB_ADDSTRING, 0, (LPARAM)L"\x2014");
+        SendMessageW(keep, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_KEEP_FREE));
         SendMessageW(keep, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_ON));
         SendMessageW(keep, CB_ADDSTRING, 0, (LPARAM)App_Str(IDS_OFF));
         SendMessageW(keep, CB_SETCURSEL, (WPARAM)s->lock[i].keep, 0);
@@ -401,6 +589,8 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     SendMessageW(pos, CB_SETCURSEL, (WPARAM)s->popupPos, 0);
     EnablePopupPos(d, s->popup);
     Check(d, IDC_COMBINE,     s->combine);
+    if (STORE_EDITION) Check(d, IDC_TASKBUTTON, s->taskButton);
+    DescribeColors(d);
     if (!STORE_EDITION) {
         Check(d, IDC_TASKBARBAND, s->taskbarBand);
         FillBandOn(d, s);
@@ -434,6 +624,7 @@ static void ReadControls(HWND d)
     sel = SendDlgItemMessageW(d, IDC_POPUPPOS, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < POS_COUNT) g_edit.popupPos = (int)sel;
     g_edit.combine     = Checked(d, IDC_COMBINE);
+    if (STORE_EDITION) g_edit.taskButton = Checked(d, IDC_TASKBUTTON);
     if (!STORE_EDITION) {
         g_edit.taskbarBand = Checked(d, IDC_TASKBARBAND);
         if (g_edit.taskbarBand) ReadBandOn(d);
@@ -720,9 +911,16 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
     SelectObject(dc, of);
 }
 
+static void SettingsHelp(HWND d, UINT text, UINT title)
+{
+    MessageBoxW(d, App_Str(text), App_Str(title), MB_OK |
+                (Lang_IsRtl() ? MB_RTLREADING | MB_RIGHT : 0));
+}
+
 static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 {
     INT_PTR ret;
+    if (ScrollDialog(d, msg, wp, lp)) return TRUE;
     if (ThemeMessage(d, msg, wp, lp, &ret)) return ret;
 
     switch (msg) {
@@ -730,6 +928,11 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         g_dlg  = d;
         g_tip  = NULL;   /* the last window's went with it */
         g_edit = g_settings;
+        HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+        g_comInitialized = SUCCEEDED(hr);
+        if (g_comInitialized || hr == RPC_E_CHANGED_MODE)
+            CoCreateInstance(&CLSID_AccPropServices, NULL, CLSCTX_INPROC_SERVER,
+                             &IID_IAccPropServices, (void **)&g_acc);
         HICON big = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
                                       GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
         /* Not named "small": MSVC's RPC headers #define small as char. */
@@ -744,10 +947,28 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         SetSettingsText(d);
         LoadControls(d, &g_edit, Autostart_IsEnabled());
         Theme_ApplyDialog(d);
-        SetForegroundWindow(d);
-        return TRUE;
+        g_fitOnRestore = lp != 0;
+        if (!lp) FitDialog(d);
+        return !lp; /* A quiet launch must leave keyboard focus alone. */
     }
 
+    case WM_SIZE:
+        if (wp == SIZE_RESTORED && g_fitOnRestore) {
+            g_fitOnRestore = FALSE;
+            FitDialog(d);
+        }
+        break;
+    case WM_HELP: {
+        const HELPINFO *info = (const HELPINFO *)lp;
+        if (!info || info->iContextType != HELPINFO_WINDOW) break;
+        int id = info->iCtrlId;
+        if (id == IDC_LBL_KEEP || (id >= IDC_KEEP_BASE && id < IDC_KEEP_BASE + LOCK_COUNT))
+            SettingsHelp(d, IDS_TIP_KEEP, IDS_COL_KEEP);
+        else if (id == IDC_COMBINE) SettingsHelp(d, IDS_TIP_COMBINE, IDS_HDR_INDICATORS);
+        else if (id == IDC_BANDON) SettingsHelp(d, IDS_TIP_DISPLAY, IDS_LBL_BANDON);
+        else break;
+        return TRUE;
+    }
     case WM_SETTINGCHANGE:
         /* The taskbar theme may have changed: redraw the preview strip. */
         InvalidateRect(GetDlgItem(d, IDC_PREVIEW), NULL, TRUE);
@@ -779,6 +1000,15 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
             App_ShowAbout(d);
             return TRUE;
         }
+        if (nh->idFrom == IDC_LBL_KEEP) {
+            SettingsHelp(d, IDS_TIP_KEEP, IDS_COL_KEEP);
+            return TRUE;
+        }
+        if (nh->idFrom == IDC_TRAY_SETTINGS) {
+            if ((INT_PTR)ShellExecuteW(d, L"open", L"ms-settings:taskbar", NULL, NULL, SW_SHOWNORMAL) <= 32)
+                SettingsHelp(d, IDS_TRAY_GUIDE, IDS_TRAY_SETTINGS);
+            return TRUE;
+        }
         if (nh->idFrom == IDC_TOGGLEKEYS) {
             /* Windows' own Toggle Keys setting (Accessibility > Keyboard)
              * plays a sound for Caps, Num and Scroll Lock. */
@@ -807,14 +1037,15 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         }
         if (id >= IDC_LCOLOR_BASE && id < IDC_LCOLOR_BASE + LOCK_COUNT && code == BN_CLICKED) {
             LockColorMenu(d, id - IDC_LCOLOR_BASE);
+            DescribeColors(d);
             return TRUE;
         }
         switch (id) {
         case IDC_COLOR_ON:   PickColor(d, &g_edit.onColor);   InvalidateRect((HWND)lp, NULL, TRUE);
-                             InvalidateLockColors(d); return TRUE;
-        case IDC_COLOR_OFF:  PickColor(d, &g_edit.offColor);  InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
-        case IDC_COLOR_TEXT: PickColor(d, &g_edit.textColor); InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
-        case IDC_PRESETS:    ShowPresets(d); return TRUE;
+                             InvalidateLockColors(d); DescribeColors(d); return TRUE;
+        case IDC_COLOR_OFF:  PickColor(d, &g_edit.offColor);  DescribeColors(d); InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
+        case IDC_COLOR_TEXT: PickColor(d, &g_edit.textColor); DescribeColors(d); InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
+        case IDC_PRESETS:    ShowPresets(d); DescribeColors(d); return TRUE;
         case IDC_POPUP:
             if (code == BN_CLICKED) EnablePopupPos(d, Checked(d, IDC_POPUP));
             return TRUE;
@@ -830,19 +1061,43 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
             LoadControls(d, &g_edit, Checked(d, IDC_AUTOSTART));
             return TRUE;
         case IDC_APPLY:
-            if (Apply(d) && g_reopen) EndDialog(d, IDRETRY); /* reopen mirrored */
+            if (Apply(d) && g_reopen) {
+                DestroyWindow(d);
+                Dialog_Show();
+            }
             return TRUE;
         case IDOK:
-            if (Apply(d)) EndDialog(d, IDOK);
-            return TRUE;
+            if (!Apply(d)) return TRUE;
+            /* fall through */
         case IDCANCEL:
-            EndDialog(d, IDCANCEL);
+            if (STORE_EDITION && g_settings.taskButton && !g_reopen) {
+                ShowWindow(d, SW_MINIMIZE);
+                g_edit = g_settings;
+                LoadControls(d, &g_edit, FALSE);
+                App_Trim();
+            } else {
+                DestroyWindow(d);
+                if (STORE_EDITION && g_settings.taskButton) Dialog_StartMinimized();
+            }
             return TRUE;
         }
         break;
     }
 
+    case WM_NCDESTROY:
+        App_Trim();
+        break;
+    case WM_CLOSE:
+        SendMessageW(d, WM_COMMAND, IDCANCEL, 0);
+        return TRUE;
     case WM_DESTROY: {
+        g_dlg = NULL;
+        if (g_acc) {
+            EnumChildWindows(d, ClearAnnotations, 0);
+            IAccPropServices_Release(g_acc);
+            g_acc = NULL;
+        }
+        if (g_comInitialized) { CoUninitialize(); g_comInitialized = FALSE; }
         HICON big   = (HICON)SendMessageW(d, WM_GETICON, ICON_BIG, 0);
         HICON smallIcon = (HICON)SendMessageW(d, WM_GETICON, ICON_SMALL, 0);
         if (big)       DestroyIcon(big);
@@ -856,26 +1111,52 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
     return FALSE;
 }
 
+static void CreateSettings(BOOL quiet)
+{
+    if (g_dlg) return;
+    App_InitLinkControl();
+    g_reopen = FALSE;
+    RunDialog(IDD_SETTINGS, NULL, DlgProc, quiet);
+}
+
 void Dialog_Show(void)
 {
-    if (g_dlg) {
-        /* Already open (e.g. launched again): bring it forward. */
-        ShowWindow(g_dlg, SW_RESTORE);
-        SetForegroundWindow(g_dlg);
-        return;
+    CreateSettings(FALSE);
+    if (!g_dlg) return;
+    ShowWindow(g_dlg, IsIconic(g_dlg) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(GetLastActivePopup(g_dlg));
+}
+
+void Dialog_StartMinimized(void)
+{
+    CreateSettings(TRUE);
+    if (!g_dlg) return;
+    SetWindowPos(g_dlg, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE |
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetWindowLongPtrW(g_dlg, GWL_EXSTYLE, GetWindowLongPtrW(g_dlg, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
+    SetWindowPos(g_dlg, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE |
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+BOOL Dialog_HandleMessage(MSG *msg)
+{
+    if (!g_dlg || !IsDialogMessageW(g_dlg, msg)) return FALSE;
+    HWND focus = GetFocus();
+    if (focus && g_dlg && IsChild(g_dlg, focus) &&
+        (GetWindowLongPtrW(g_dlg, GWL_STYLE) & (WS_HSCROLL | WS_VSCROLL))) {
+        RECT r, view;
+        GetWindowRect(focus, &r);
+        MapWindowPoints(NULL, g_dlg, (POINT *)&r, 2);
+        GetClientRect(g_dlg, &view);
+        if (r.left < 0 || r.right > view.right)
+            ScrollBy(g_dlg, SB_HORZ, r.left < 0 ? r.left : r.right - view.right);
+        if (r.top < 0 || r.bottom > view.bottom)
+            ScrollBy(g_dlg, SB_VERT, r.top < 0 ? r.top : r.bottom - view.bottom);
     }
-    App_InitLinkControl(); /* for the links */
-    INT_PTR r;
-    do {
-        g_reopen = FALSE;
-        r = RunDialog(IDD_SETTINGS, NULL, DlgProc);
-        g_dlg = NULL;
-    } while (r == IDRETRY);
-    /* Return the dialog's memory to Windows now that it is closed. */
-    App_Trim();
+    return TRUE;
 }
 
 void Dialog_Close(void)
 {
-    if (g_dlg) EndDialog(g_dlg, IDCANCEL);
+    if (g_dlg) DestroyWindow(g_dlg);
 }

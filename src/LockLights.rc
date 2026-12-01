@@ -43,7 +43,11 @@ END
  * group boxes: a group box's caption can't be recoloured in dark mode.
  * Controls are sized with room for longer translations. */
 IDD_SETTINGS DIALOGEX 0, 0, 570, 278
+#ifndef LOCKLIGHTS_STORE
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+#else
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+#endif
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "LockLights Settings"
 FONT 9, "Segoe UI", 400, 0, 1
@@ -55,7 +59,7 @@ BEGIN
     LTEXT           "Label when off", IDC_LBL_OFFLABEL, 152, 20, 44, 16
     LTEXT           "Colour", IDC_LBL_COLOR, 198, 20, 28, 16
     LTEXT           "Hide when off", IDC_LBL_HIDE, 228, 20, 44, 16
-    LTEXT           "Keep", IDC_LBL_KEEP, 274, 20, 52, 16, SS_NOTIFY
+    CONTROL         "<a>Keep (?)</a>", IDC_LBL_KEEP, "SysLink", WS_TABSTOP, 274, 20, 56, 16
 
     /* One row per lock: show, labels, own "on" colour (owner-drawn
      * swatch), hide when off, and the state to hold it in. */
@@ -107,6 +111,10 @@ BEGIN
     LTEXT           "Language:", IDC_LBL_LANGUAGE, 12, 168, 50, 8
     COMBOBOX        IDC_LANGUAGE, 64, 166, 182, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
+    LTEXT           "Current state", IDC_STATUS_LABEL, 12, 184, 312, 12
+    EDITTEXT        IDC_STATUS, 12, 198, 314, 24, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "<a>Tray icon settings in Windows</a>", IDC_TRAY_SETTINGS, "SysLink", WS_TABSTOP, 12, 226, 314, 20
+
     /* Divider between the columns (drawn in a theme-aware colour). */
     CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 240
 
@@ -119,8 +127,9 @@ BEGIN
     COMBOBOX        IDC_POPUPPOS, 442, 55, 110, 90, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 346, 71, 217, 18, BS_MULTILINE
 #ifdef LOCKLIGHTS_STORE
-    CONTROL         "<a>Manage launch at sign-in (Windows setting)</a>", IDC_AUTOSTART, "SysLink", WS_TABSTOP, 346, 94, 217, 18
-    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 117, 217, 18
+    AUTOCHECKBOX    "Show lock states on a taskbar button", IDC_TASKBUTTON, 346, 89, 217, 18, BS_MULTILINE
+    CONTROL         "<a>Manage launch at sign-in (Windows setting)</a>", IDC_AUTOSTART, "SysLink", WS_TABSTOP, 346, 110, 217, 18
+    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 135, 217, 18
 #else
     AUTOCHECKBOX    "Show indicators on the &taskbar (experimental)", IDC_TASKBARBAND, 346, 89, 217, 18, BS_MULTILINE
     LTEXT           "Show on:", IDC_LBL_BANDON, 358, 109, 82, 8
@@ -146,7 +155,7 @@ END
 /* ---- about window -------------------------------------------------------
  * Same style as Settings: 7-unit margins, bold section heading, thin
  * theme-coloured dividers, buttons the same size along the bottom. */
-IDD_ABOUT DIALOGEX 0, 0, 260, 173
+IDD_ABOUT DIALOGEX 0, 0, 260, 138
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "About LockLights"
 FONT 9, "Segoe UI", 400, 0, 1
@@ -156,15 +165,15 @@ BEGIN
     LTEXT           "", IDC_ABOUT_VERSION, 36, 22, 217, 9
     CONTROL         "", IDC_ABOUT_DIV1, "Static", SS_OWNERDRAW, 7, 35, 246, 3
 
-    LTEXT           "", IDC_ABOUT_TEXT, 7, 44, 246, 56
+    LTEXT           "", IDC_ABOUT_TEXT, 7, 44, 246, 21
 
-    LTEXT           "Links", IDC_ABOUT_LINKS_HDR, 7, 103, 246, 10
-    CONTROL         "", IDC_LINK_GITHUB, "SysLink", WS_TABSTOP, 12, 116, 241, 10
-    CONTROL         "", IDC_LINK_KOFI, "SysLink", WS_TABSTOP, 12, 129, 241, 10
+    LTEXT           "Links", IDC_ABOUT_LINKS_HDR, 7, 68, 246, 10
+    CONTROL         "", IDC_LINK_GITHUB, "SysLink", WS_TABSTOP, 12, 81, 241, 10
+    CONTROL         "", IDC_LINK_KOFI, "SysLink", WS_TABSTOP, 12, 94, 241, 10
 
-    CONTROL         "", IDC_ABOUT_DIV2, "Static", SS_OWNERDRAW, 7, 144, 246, 3
-    LTEXT           "", IDC_ABOUT_FOOTER, 7, 155, 194, 16
-    DEFPUSHBUTTON   "OK", IDOK, 207, 152, 46, 14
+    CONTROL         "", IDC_ABOUT_DIV2, "Static", SS_OWNERDRAW, 7, 109, 246, 3
+    LTEXT           "", IDC_ABOUT_FOOTER, 7, 120, 194, 16
+    DEFPUSHBUTTON   "OK", IDOK, 207, 117, 46, 14
 END
 
 /* ---- translations ------------------------------------------------------- */
