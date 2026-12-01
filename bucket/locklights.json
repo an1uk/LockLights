@@ -1,37 +1,37 @@
 {
-  "version": "1.5.5",
-  "description": "Tiny keyboard lock indicators (Caps, Num, Scroll Lock) for the Windows system tray.",
-  "homepage": "https://github.com/an1uk/LockLights",
-  "license": "MIT",
-  "architecture": {
-    "64bit": {
-      "url": "https://github.com/an1uk/LockLights/releases/download/v1.5.5/LockLights-1.5.5-portable-x64.zip",
-      "hash": "569378137ded6e61a066e9398fe4e315ef5ff531b87c0686309fc3c8520dd357"
-    },
-    "arm64": {
-      "url": "https://github.com/an1uk/LockLights/releases/download/v1.5.5/LockLights-1.5.5-portable-arm64.zip",
-      "hash": "1fd6c80d61ab52ba9090c979148aaae7967b831a04a8ce6738661b013c09e03e"
-    }
-  },
-  "bin": "LockLights.exe",
-  "shortcuts": [
-    [
-      "LockLights.exe",
-      "LockLights"
-    ]
-  ],
-  "checkver": "github",
-  "autoupdate": {
-    "architecture": {
-      "64bit": {
-        "url": "https://github.com/an1uk/LockLights/releases/download/v$version/LockLights-$version-portable-x64.zip"
-      },
-      "arm64": {
-        "url": "https://github.com/an1uk/LockLights/releases/download/v$version/LockLights-$version-portable-arm64.zip"
-      }
-    },
-    "hash": {
-      "url": "$baseurl/SHA256SUMS.txt"
-    }
-  }
+    "version":  "1.6.0",
+    "description":  "Tiny keyboard lock indicators (Caps, Num, Scroll Lock) for the Windows system tray.",
+    "homepage":  "https://github.com/an1uk/LockLights",
+    "license":  "MIT",
+    "architecture":  {
+                         "64bit":  {
+                                       "url":  "https://github.com/an1uk/LockLights/releases/download/v1.6.0/LockLights-1.6.0-portable-x64.zip",
+                                       "hash":  "39db822f398fdcd4133336c8c5ffbd479fc194874c5d2a861d3f402f44b3b6af"
+                                   },
+                         "arm64":  {
+                                       "url":  "https://github.com/an1uk/LockLights/releases/download/v1.6.0/LockLights-1.6.0-portable-arm64.zip",
+                                       "hash":  "cc23248d61bca31b4264b0a6a43e5ab5410d73d838fed0ecb2e18d6919ddddff"
+                                   }
+                     },
+    "bin":  "LockLights.exe",
+    "shortcuts":  [
+                      [
+                          "LockLights.exe",
+                          "LockLights"
+                      ]
+                  ],
+    "checkver":  "github",
+    "autoupdate":  {
+                       "architecture":  {
+                                            "64bit":  {
+                                                          "url":  "https://github.com/an1uk/LockLights/releases/download/v$version/LockLights-$version-portable-x64.zip"
+                                                      },
+                                            "arm64":  {
+                                                          "url":  "https://github.com/an1uk/LockLights/releases/download/v$version/LockLights-$version-portable-arm64.zip"
+                                                      }
+                                        },
+                       "hash":  {
+                                    "url":  "$baseurl/SHA256SUMS.txt"
+                                }
+                   }
 }
