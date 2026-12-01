@@ -125,7 +125,9 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
             int i = shown[k];
             bool on = (keys[Locks[i].Vk] & 1) != 0;
             uint color = ReadColor(ini, Locks[i].Key, "OnColor", shared);
-            _items[k].Subtitle = on ? Strings.Get(Strings.On, "On") : Strings.Get(Strings.Off, "Off");
+            // The state goes in the title: the compact Dock hides subtitles.
+            string name = Strings.Get(Strings.ShortNameBase + (uint)i, Locks[i].Name);
+            _items[k].Title = Strings.NameAndState(name, on ? Strings.Get(Strings.On, "On") : Strings.Get(Strings.Off, "Off"));
             _items[k].Icon = MakeIcon(on ? color : 0x8A8A8A, on);
         }
     }

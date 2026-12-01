@@ -9,7 +9,12 @@ provenance for each version are on the
 
 - Installer: updating the Command Palette Dock add-on now takes effect at
   once. Before, Windows put the update off while Command Palette was
-  running the add-on, so the old version stayed in use.
+  running the add-on, so the old version stayed in use, and Command
+  Palette could show an empty band until it was restarted. The installer
+  now closes the add-on, registers the new one and restarts Command
+  Palette in the background.
+- Command Palette Dock: each button shows its state ("Caps Off"), since
+  the Dock hides the On/Off line underneath.
 
 ## 1.5.3
 

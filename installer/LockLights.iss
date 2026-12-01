@@ -62,6 +62,7 @@ Source: "..\LICENSE";   DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignore
 #ifdef HasDock
 Source: "..\build\dock\x64\*";   DestDir: "{app}\Dock"; Check: not IsArm64; Tasks: dock; Flags: ignoreversion recursesubdirs
 Source: "..\build\dock\arm64\*"; DestDir: "{app}\Dock"; Check: IsArm64;     Tasks: dock; Flags: ignoreversion recursesubdirs
+Source: "register-dock.ps1"; DestDir: "{app}"; Tasks: dock; Flags: ignoreversion
 #endif
 
 [Icons]
@@ -79,10 +80,11 @@ Filename: "{app}\LockLights.exe"; Parameters: "--startup"; Flags: nowait; Check:
 #ifdef HasDock
 ; Register the Dock add-on with Windows (as the user, no admin) so Command
 ; Palette finds it, or unregister it if the option was turned off.
-; Command Palette keeps the add-on running, so without -ForceApplicationShutdown
-; Windows defers the update ("affected apps are still running") and the old
-; version stays in use. Command Palette restarts it straight away.
-Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Add-AppxPackage -Register '{app}\Dock\AppxManifest.xml' -ForceUpdateFromAnyVersion -ForceApplicationShutdown"""; Flags: runhidden waituntilterminated; Tasks: dock
+; register-dock.ps1 makes an update take effect at once: it replaces a
+; registration from another folder, closes the running old add-on (else
+; Windows defers the update) and restarts Command Palette if it's running
+; (else it may not list the new version). See the script for details.
+Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\register-dock.ps1"" -Manifest ""{app}\Dock\AppxManifest.xml"""; Flags: runhidden waituntilterminated; Tasks: dock
 Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Get-AppxPackage an1uk.LockLightsDock | Remove-AppxPackage"""; Flags: runhidden waituntilterminated; Tasks: not dock
 #endif
 
@@ -110,6 +112,19 @@ var
 begin
   Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock',
                                'AllowDevelopmentWithoutDevLicense', V) and (V = 1);
+end;
+
+{ Command Palette keeps the add-on running from the Dock folder, which would
+  stop its files being replaced: close it first (Command Palette starts it
+  again once the new version is registered). }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Result := '';
+  if WizardIsTaskSelected('dock') or DirExists(ExpandConstant('{app}\Dock')) then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM LockLightsDock.exe', '', SW_HIDE,
+         ewWaitUntilTerminated, Code);
 end;
 
 { When the Dock option is ticked, explain who it's for, offer PowerToys if

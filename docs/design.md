@@ -267,13 +267,31 @@ hardware-only and invisible to Windows).
     publishes the resource language it uses as the window property
     LockLights.Lang, so "Automatic" resolves identically; missing strings
     fall back to English. IDs 350-352 exist only for the add-on.
+  - Each button's title carries the state ("Caps Off", LockLights' "%s %s"
+    pattern, string 203): the compact Dock hides subtitles, so On/Off as a
+    subtitle never showed.
   - `dock/build.ps1` assembles the package layout in `build/dock/<arch>`
     (exe, assets, `AppxManifest.xml`) without the MSIX tooling or a
     Windows SDK install: cswinrt reads Windows metadata from the
     `Microsoft.Windows.SDK.Contracts` NuGet package. The installer bundles
-    it as an unticked task, registers it with `Add-AppxPackage -Register`
-    (per user, no admin), and unregisters it when the task is turned off
-    or LockLights is uninstalled. Unsigned, it needs developer mode.
+    it as an unticked task, registers it (per user, no admin), and
+    unregisters it when the task is turned off or LockLights is
+    uninstalled. Unsigned, it needs developer mode.
+  - Updating is fiddly because Command Palette keeps the add-on running,
+    and each problem below was seen on a real update:
+    - its exe is locked, so the installer's `PrepareToInstall` ends it
+      (`taskkill`) before copying files;
+    - a plain `Add-AppxPackage -Register` is deferred (0x80073D02, "apps
+      need to be closed") and the old version stays in use, hence
+      `-ForceApplicationShutdown`;
+    - registering the same version from a different folder is silently
+      ignored, so a registration from elsewhere is removed first;
+    - a Command Palette that was already running shows an empty Dock band
+      until it restarts, so it is restarted (relaunched by its package's
+      app ID) and the main window it opens is hidden again; closing that
+      window would quit Command Palette.
+    `installer/register-dock.ps1` does the last three; it never fails the
+    install.
   - Measured on Windows 11 (self-contained .NET build): about 10 MB
     private working set for the add-on while Command Palette runs it.
 - **Resource use**:

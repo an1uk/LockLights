@@ -14,13 +14,14 @@ internal static class Strings
     internal const uint ShortNameBase = 105; // + lock index: "Caps", "Num"...
     internal const uint On = 200;
     internal const uint Off = 201;
+    internal const uint NameState = 203; // "%s %s": name, then On/Off
     internal const uint NotRunning = 350;
     internal const uint Start = 351;
     internal const uint Toggle = 352;
 
     private const ushort English = 0x0409;
     private const string LangProp = "LockLights.Lang";
-    private static readonly uint[] Needed = [105, 106, 107, 108, 109, On, Off, NotRunning, Start, Toggle];
+    private static readonly uint[] Needed = [105, 106, 107, 108, 109, On, Off, NameState, NotRunning, Start, Toggle];
 
     private static readonly Dictionary<uint, string> Loaded = [];
     private static string _exe = string.Empty;
@@ -48,6 +49,16 @@ internal static class Strings
         _exe = exe;
         Loaded.Clear();
         Load(exe, lang);
+    }
+
+    /// <summary>"Caps On": a lock's short name and state, in the order
+    /// the language puts them (LockLights' "%s %s" pattern).</summary>
+    internal static string NameAndState(string name, string state)
+    {
+        string fmt = Get(NameState, "%s %s");
+        int a = fmt.IndexOf("%s", StringComparison.Ordinal);
+        int b = a < 0 ? -1 : fmt.IndexOf("%s", a + 2, StringComparison.Ordinal);
+        return b < 0 ? name + " " + state : fmt[..a] + name + fmt[(a + 2)..b] + state + fmt[(b + 2)..];
     }
 
     /// <summary>The string with this ID, or the English text given.</summary>
