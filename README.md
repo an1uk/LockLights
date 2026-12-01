@@ -2,8 +2,12 @@
 
 [![build](https://github.com/an1uk/LockLights/actions/workflows/build.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/build.yml)
 [![CodeQL](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml)
+[![SonarQube Cloud quality gate](https://sonarcloud.io/api/project_badges/measure?project=an1uk_LockLights&metric=alert_status)](https://sonarcloud.io/summary/overall?id=an1uk_LockLights&branch=main)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/an1uk/LockLights/badge)](https://scorecard.dev/viewer/?uri=github.com/an1uk/LockLights)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17341/badge)](https://www.bestpractices.dev/projects/17341)
+[![OpenSSF Baseline Level 1](https://www.bestpractices.dev/projects/17341/baseline)](https://www.bestpractices.dev/en/projects/17341/baseline-1)
+
+[OpenSSF security baseline self-assessment](docs/security-baseline.md) · [How LockLights is maintained](GOVERNANCE.md)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/V7G62BKPFF)
 
@@ -35,9 +39,9 @@ without lock lights.
   windows
 - **Updates**: checks at most weekly (optional); one click installs a
   verified update
-- **Light**: ~200 KB single exe, under 100 KB of private memory once
-  started, **0% CPU when idle** (nothing polls), runs in Windows'
-  efficiency mode, native x64 and ARM64 builds, written in C
+- **Low resource use.** A single native executable runs in Windows efficiency
+  mode on x64 and ARM64. It listens for key changes and releases unused
+  working-set pages after startup.
 
 ## Install
 
@@ -60,28 +64,30 @@ code-signed, SmartScreen may warn; choose **More info > Run anyway**.
 Installing with Scoop (or winget, once it's listed there) usually avoids
 that prompt, because the files aren't marked as downloaded by a browser.
 
-**Windows 11 hides new tray icons.** To keep them on the taskbar, open
-**Settings > Personalization > Taskbar > Other system tray icons** and switch
-on LockLights, or drag the icons out of the **^** menu.
+In LockLights Settings, open **Tray icon settings in Windows**. On Windows 11,
+expand **Other system tray icons** and turn on the LockLights icons you want.
+On Windows 10, use **Notification area → Select which icons appear on the taskbar**.
+Windows also lets you drag icons out of the **^** menu.
 
-## Indicators on the taskbar (experimental)
+## Indicators on the taskbar
 
-**Settings > Behaviour > Show indicators on the taskbar** draws the
-indicators with words ("Caps On") on the taskbar itself, just left of
-the notification area. While it's showing, the tray holds a single
-LockLights icon for Settings and the menu (right-clicking the indicators
-works too).
+The GitHub installer and portable editions offer **Show indicators on the taskbar
+(experimental)** under **Behaviour**. The indicators show words such as “Caps On”
+beside the notification area.
 
-- **Show on** picks the main taskbar, all taskbars, or one screen's (if
-  that screen is disconnected, the main taskbar is used until it's back).
-- It sizes itself from the taskbar: two lines on standard taskbars, one
-  line on small ones, icons only if space is short, and it hides (bringing
-  back the tray indicators) rather than cover app buttons.
-- **Experimental:** Windows 11 has no supported way to add to the taskbar,
-  so a Windows update could stop it showing; the tray indicators then come
-  back on their own. Off by default, and uses no
-  memory while off. On secondary screens it reads the taskbar's layout
-  through Windows' accessibility interface, briefly, only when it changes.
+- **Show on** picks the main taskbar, all taskbars or one display. If the selected
+  display disconnects, LockLights uses the main taskbar until it reconnects.
+- The indicators use two lines, one line or icons according to the space available.
+  When every selected taskbar has room, the tray shows one LockLights menu icon.
+  When a taskbar is crowded or Explorer is still starting, the tray shows lock states.
+- This feature is off by default. Changes to Explorer can affect where it works.
+
+The Store edition offers **Show lock states on a taskbar button**. Turn it
+on to keep Settings among your running apps. Its title shows the selected
+states. Windows controls whether taskbar labels are visible and how much
+text fits. Activate the button to read all five states in Settings. Closing
+Settings minimises it while this option is on. **Exit** in the tray menu
+quits LockLights.
 
 ## PowerToys Command Palette Dock (optional)
 
@@ -103,9 +109,16 @@ wide "Caps / On" style indicators that you can click to toggle, in the same lang
 
 Right-click an icon for **Settings**, **Check for updates**, **About** and
 **Exit**. The Windows setup installer also adds **LockLights** to Start.
-Open it from Start to show Settings. Settings has a live preview on light
-and dark taskbars, and a link to Windows' own option to beep when a lock
-key is pressed.
+Open it from Start to show Settings. **Current state** gives each lock’s
+actual state in words. **Keep (?)** opens help with a click or with Tab
+and Enter. **Not held** lets the key change normally. You can also open
+Windows’ Toggle Keys sound setting here.
+
+Use **Win+B** to enter the notification area and the arrow keys to find
+LockLights. Open its menu with **Shift+F10**. Each selected lock has a
+named entry with its state. When click-to-toggle is enabled, choosing an
+unrestricted lock toggles it. Keyboard activation of a combined icon
+offers this menu. Otherwise the icon opens Settings.
 
 Command line: `--settings` opens Settings, `--exit` closes a running copy,
 and `--startup` starts quietly unless already running. Running the exe

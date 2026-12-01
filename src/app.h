@@ -31,6 +31,7 @@ void App_ClearStrings(void);
 
 /* Icon size (pixels) the taskbar currently uses for tray icons. */
 int App_TrayIconSize(void);
+UINT App_TextScale(void);
 
 /* Taskbar background colour: grey for the light/dark theme, the accent
  * colour when "Show accent colour on Start and taskbar" is on, or the
@@ -74,4 +75,8 @@ void App_BandShown(BOOL shown);
 
 /* Settings window (dialog.c). */
 void Dialog_Show(void);
+void Dialog_StartMinimized(void);
+BOOL Dialog_HandleMessage(MSG *msg);
+void Dialog_UpdateStatus(void);
+void App_StatusText(wchar_t *text, size_t count, BOOL compact);
 void Dialog_Close(void);

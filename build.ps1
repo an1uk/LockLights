@@ -6,7 +6,9 @@ param(
     [switch]$Werror,
     [switch]$Debug,
     [switch]$Store,
-    [string[]]$Define = @()
+    [string[]]$Define = @(),
+    [string]$OutputDirectory,
+    [string]$CoverageProfile
 )
 $ErrorActionPreference = 'Stop'
 
@@ -28,8 +30,11 @@ function Find-Tool([string[]]$names) {
     return $null
 }
 
-$ccNames = @("$triple-clang", "$triple-gcc")
-if ($Arch -eq 'x64') { $ccNames += 'gcc' }
+$ccNames = @("$triple-clang")
+if (!$CoverageProfile) {
+    $ccNames += "$triple-gcc"
+    if ($Arch -eq 'x64') { $ccNames += 'gcc' }
+}
 $cc      = Find-Tool $ccNames
 $windres = Find-Tool @("$triple-windres") + $(if ($Arch -eq 'x64') { @('windres') } else { @() })
 if (-not $cc -or -not $windres) {
@@ -39,6 +44,7 @@ if (-not $cc -or -not $windres) {
 $root = $PSScriptRoot
 $src  = Join-Path $root 'src'
 $out  = Join-Path $root $(if ($Store) { "build\store\bin\$Arch" } else { "build\$Arch" })
+if ($OutputDirectory) { $out = [IO.Path]::GetFullPath($OutputDirectory) }
 $editionFlags = @()
 if ($Store) { $editionFlags += '-DLOCKLIGHTS_STORE' }
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -59,12 +65,15 @@ $cflags = @('-std=c11', '-Wall', '-Wextra', '-municode', '-mwindows',
 if ($Werror) { $cflags += '-Werror' }
 $cflags += $editionFlags
 foreach ($d in $Define) { $cflags += "-D$d" }
-if ($Debug)  { $cflags += '-g', '-O0' }
+if ($CoverageProfile) {
+    $cflags += '-O0', '-fcoverage-mapping', "-fprofile-instr-generate=$CoverageProfile"
+}
+elseif ($Debug) { $cflags += '-g', '-O0' }
 else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections' }
 
 $sources = Get-ChildItem $src -Filter *.c | ForEach-Object FullName
 $libs    = '-luser32', '-lgdi32', '-lshell32', '-lcomdlg32', '-ladvapi32', '-lwtsapi32',
-           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32'
+           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32', '-luuid'
 # DLLs needed only now and then (update checks, the colour picker, the
 # Settings window's theming, COM for finding secondary taskbars' clocks)
 # load on first use instead of at start-up.

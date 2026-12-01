@@ -31,15 +31,14 @@ static int Px(int dip) { return MulDiv(dip, (int)g_dpi, 96); }
 
 static HFONT MakeFont(void)
 {
-    return CreateFontW(-Px(16), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+    return CreateFontW(-MulDiv(Px(16), (int)App_TextScale(), 100), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                        DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
                        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 }
 
 static void Text(wchar_t *buf, size_t cch)
 {
-    StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_Name(g_lock),
-                     App_Str(g_on ? IDS_ON : IDS_OFF));
+    Lang_LockState(buf, cch, IDS_OSD_FMT, Locks_Name(g_lock), g_on);
     Lang_Embed(buf, cch);
 }
 
@@ -61,6 +60,7 @@ static void Layout(void)
 
     wchar_t text[96];
     Text(text, ARRAYSIZE(text));
+    SetWindowTextW(g_osd, text);
     HDC dc = GetDC(g_osd);
     HFONT f = MakeFont();
     HGDIOBJ of = SelectObject(dc, f);
@@ -71,7 +71,7 @@ static void Layout(void)
     ReleaseDC(g_osd, dc);
 
     int w = Px(16) + Px(32) + Px(12) + ts.cx + Px(20);
-    int h = Px(56);
+    int h = max(Px(56), ts.cy + Px(20));
     int x = (wa.left + wa.right - w) / 2;
     /* The work area excludes taskbars. The top sits a little below the edge,
      * clear of title bars' buttons; the bottom leaves room above the taskbar;
@@ -148,7 +148,10 @@ static LRESULT CALLBACK OsdProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_TIMER:
         if (wp == TIMER_HOLD) {
             KillTimer(h, TIMER_HOLD);
-            SetTimer(h, TIMER_FADE, FADE_STEP_MS, NULL);
+            BOOL animate = TRUE;
+            SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
+            if (animate && !App_HighContrast()) SetTimer(h, TIMER_FADE, FADE_STEP_MS, NULL);
+            else DestroyWindow(h);
         } else if (wp == TIMER_FADE) {
             g_alpha -= ALPHA_STEP;
             if (g_alpha <= 0) {
@@ -195,13 +198,15 @@ void Osd_Show(int lock, BOOL on)
 
     g_lock  = lock;
     g_on    = on;
-    g_alpha = ALPHA_MAX;
+    g_alpha = App_HighContrast() ? 255 : ALPHA_MAX;
     KillTimer(g_osd, TIMER_FADE);
     Layout();
     SetLayeredWindowAttributes(g_osd, 0, (BYTE)g_alpha, LWA_ALPHA);
     InvalidateRect(g_osd, NULL, TRUE);
     ShowWindow(g_osd, SW_SHOWNOACTIVATE);
-    SetTimer(g_osd, TIMER_HOLD, HOLD_MS, NULL);
+    UINT seconds = 0;
+    SystemParametersInfoW(SPI_GETMESSAGEDURATION, 0, &seconds, 0);
+    SetTimer(g_osd, TIMER_HOLD, seconds ? min(seconds, 3600U) * 1000U : HOLD_MS, NULL);
 }
 
 void Osd_Close(void)

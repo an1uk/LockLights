@@ -1,7 +1,11 @@
 # Builds and runs the parser and Windows settings tests.
 #   powershell -ExecutionPolicy Bypass -File tests/run-tests.ps1
+# -StoreWindow also tests the Store executable on a private desktop.
+param([switch]$StoreWindow, [switch]$TaskbarWindow, [switch]$Coverage)
 $ErrorActionPreference = 'Stop'
-$cc = Get-Command x86_64-w64-mingw32-clang, x86_64-w64-mingw32-gcc, gcc -ErrorAction SilentlyContinue |
+$compilerNames = @('x86_64-w64-mingw32-clang')
+if (!$Coverage) { $compilerNames += 'x86_64-w64-mingw32-gcc', 'gcc' }
+$cc = Get-Command $compilerNames -ErrorAction SilentlyContinue |
       Select-Object -First 1 -ExpandProperty Source
 if (-not $cc) {
     $pkg = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
@@ -13,19 +17,30 @@ if (-not $cc) { throw 'MinGW-w64 compiler not found' }
 $root = Split-Path $PSScriptRoot
 $out  = Join-Path $root 'build\tests'
 New-Item -ItemType Directory -Force $out | Out-Null
-$exe = Join-Path $out 'test_parse.exe'
-& $cc -std=c11 -Wall -Wextra -Werror -I (Join-Path $root 'src') (Join-Path $root 'src\parse.c') `
+$fixtures = Join-Path $out ("settings-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixtures | Out-Null
+function Get-CoverageFlags([string]$suite) {
+    if ($Coverage) {
+        '-fcoverage-mapping'
+        "-fprofile-instr-generate=$(Join-Path $fixtures "$suite-%m-%p.profraw")"
+    }
+}
+if ($Coverage) {
+    $StoreWindow = $TaskbarWindow = $true
+}
+$instrument = @(Get-CoverageFlags 'unit')
+$exe = Join-Path $fixtures 'test_parse.exe'
+& $cc @instrument -std=c11 -Wall -Wextra -Werror -I (Join-Path $root 'src') (Join-Path $root 'src\parse.c') `
       (Join-Path $PSScriptRoot 'test_parse.c') -o $exe
 if ($LASTEXITCODE) { throw 'test build failed' }
 & $exe
 if ($LASTEXITCODE) { throw 'tests failed' }
 
-$fixtures = Join-Path $out ("settings-" + [guid]::NewGuid().ToString('N'))
 $roaming = Join-Path $fixtures 'Roaming'
 $portable = Join-Path $fixtures 'portable'
 New-Item -ItemType Directory -Path $roaming, $portable -Force | Out-Null
 $settingsExe = Join-Path $fixtures 'test_settings.exe'
-& $cc -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 `
+& $cc @instrument -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 `
       -I (Join-Path $root 'src') (Join-Path $root 'src\settings.c') (Join-Path $root 'src\locks.c') `
       (Join-Path $PSScriptRoot 'test_settings.c') -o $settingsExe -luser32 -ladvapi32 -lshell32
 if ($LASTEXITCODE) { throw 'settings test build failed' }
@@ -43,4 +58,55 @@ try {
     if ($LASTEXITCODE) { throw 'portable settings tests failed' }
 } finally {
     $env:APPDATA = $savedAppData
+}
+
+if ($StoreWindow) {
+    $windowBin = Join-Path $fixtures 'window-bin'
+    $coverageProfilePath = if ($Coverage) { Join-Path $fixtures 'store-%m-%p.profraw' }
+    & (Join-Path $root 'build.ps1') -CoverageProfile $coverageProfilePath -Arch x64 -Store -Werror -Define @('LOCKLIGHTS_WINDOW_TEST', 'LOCKLIGHTS_TEST_TEXT_SCALE=200') -OutputDirectory $windowBin
+    $windowTest = Join-Path $fixtures 'test_store_window.exe'
+    & $cc -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 `
+          -I (Join-Path $root 'src') (Join-Path $PSScriptRoot 'test_store_window.c') `
+          -o $windowTest -loleacc -loleaut32 -lole32 -luuid -luser32
+    if ($LASTEXITCODE) { throw 'Store window test build failed' }
+    & $windowTest (Join-Path $windowBin 'LockLights.exe') $fixtures
+    if ($LASTEXITCODE) { throw 'Store window tests failed' }
+}
+
+if ($TaskbarWindow) {
+    $bandBin = Join-Path $fixtures 'band-bin'
+    $coverageProfilePath = if ($Coverage) { Join-Path $fixtures 'desktop-%m-%p.profraw' }
+    & (Join-Path $root 'build.ps1') -CoverageProfile $coverageProfilePath -Arch x64 -Werror -Define LOCKLIGHTS_WINDOW_TEST -OutputDirectory $bandBin
+    $bandTest = Join-Path $fixtures 'test_taskbar_window.exe'
+    & $cc -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE `
+          (Join-Path $PSScriptRoot 'test_taskbar_window.c') -o $bandTest -luser32
+    if ($LASTEXITCODE) { throw 'Taskbar window test build failed' }
+    & $bandTest (Join-Path $bandBin 'LockLights.exe') $fixtures
+    if ($LASTEXITCODE) { throw 'Taskbar window tests failed' }
+}
+
+if ($Coverage) {
+    $profdata = Join-Path (Split-Path $cc) 'llvm-profdata.exe'
+    $cov = Join-Path (Split-Path $cc) 'llvm-cov.exe'
+    $sources = @(Get-ChildItem (Join-Path $root 'src') -Filter '*.c' | ForEach-Object FullName)
+    # Conditional compilation produces different control flow in each edition.
+    # Match profiles to the exact binaries that produced their counters.
+    $suites = [ordered]@{
+        unit = @($exe, '-object', $settingsExe)
+        desktop = @(Join-Path $bandBin 'LockLights.exe')
+        store = @(Join-Path $windowBin 'LockLights.exe')
+    }
+    $report = foreach ($suite in $suites.Keys) {
+        $raw = @(Get-ChildItem -LiteralPath $fixtures -Filter "$suite-*.profraw" | ForEach-Object FullName)
+        if (!$raw.Count) { throw "No LLVM profiles produced for $suite" }
+        $merged = Join-Path $fixtures "$suite.profdata"
+        & $profdata merge -sparse @raw -o $merged
+        if ($LASTEXITCODE) { throw "Profile merge failed for $suite" }
+        $objects = $suites[$suite]
+        "Suite: $suite"
+        & $cov report @objects "-instr-profile=$merged" -sources @sources
+        if ($LASTEXITCODE) { throw "Coverage report failed for $suite" }
+    }
+    $report
+    $report | Set-Content -LiteralPath (Join-Path $out 'native-coverage.txt') -Encoding utf8
 }

@@ -33,7 +33,9 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $v = (Select-String -Path src/resource.h -Pattern '#define APP_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+          $versionLine = Select-String -Path src/resource.h -Pattern '^#define APP_VERSION\s+"([0-9]+\.[0-9]+\.[0-9]+)"\s*$'
+          if (@($versionLine).Count -ne 1) { throw 'Expected one numeric major.minor.patch APP_VERSION' }
+          $v = $versionLine.Matches[0].Groups[1].Value
           "version=$v" >> $env:GITHUB_OUTPUT
           "Version $v"
 
@@ -56,9 +58,14 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -Arch arm64 -Werror
 
-      - name: Test update parsers and settings persistence
+      - name: Test native code and measure coverage
         shell: pwsh
-        run: ./tests/run-tests.ps1
+        run: |
+          ./tests/run-tests.ps1 -Coverage
+          '### Native C coverage' >> $env:GITHUB_STEP_SUMMARY
+          '~~~text' >> $env:GITHUB_STEP_SUMMARY
+          Get-Content build/tests/native-coverage.txt >> $env:GITHUB_STEP_SUMMARY
+          '~~~' >> $env:GITHUB_STEP_SUMMARY
 
       - name: Smoke test
         shell: pwsh

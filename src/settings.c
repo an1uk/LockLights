@@ -131,6 +131,7 @@ void Settings_Defaults(Settings *s)
     s->popupPos    = POS_BOTTOM;
     s->combine     = FALSE;
     s->taskbarBand = FALSE;
+    s->taskButton  = FALSE;
     s->bandOn      = BANDON_MAIN;
     s->bandMonitor[0] = s->bandMonitorName[0] = 0;
     s->updateCheck = !STORE_EDITION;
@@ -180,7 +181,10 @@ void Settings_Load(Settings *s)
     GetPrivateProfileStringW(L"General", L"TaskbarBandMonitorName", L"", s->bandMonitorName, MON_NAME_MAX, ini);
     if (s->bandOn == BANDON_MONITOR && !s->bandMonitor[0] && !s->bandMonitorName[0]) s->bandOn = BANDON_MAIN;
     s->updateCheck = GetPrivateProfileIntW(L"General", L"CheckForUpdates", s->updateCheck, ini) != 0;
-    if (STORE_EDITION) s->taskbarBand = s->updateCheck = FALSE;
+    if (STORE_EDITION) {
+        s->taskbarBand = s->updateCheck = FALSE;
+        s->taskButton = GetPrivateProfileIntW(L"General", L"TaskbarButton", 0, ini) != 0;
+    }
     GetPrivateProfileStringW(L"General", L"Language", L"auto", s->lang, ARRAYSIZE(s->lang), ini);
     for (int i = 0; i < LOCK_COUNT; i++) {
         LockCfg *c = &s->lock[i];
@@ -232,6 +236,7 @@ static BOOL WriteSettings(const wchar_t *ini, const Settings *s)
     ok &= WriteKey(ini, general, L"PopupPosition", s->popupPos >= 0 && s->popupPos < POS_COUNT ? POS_NAMES[s->popupPos] : L"Bottom");
     ok &= WriteKey(ini, general, L"Combine", s->combine ? L"1" : L"0");
     ok &= WriteKey(ini, general, L"TaskbarBand", s->taskbarBand ? L"1" : L"0");
+    if (STORE_EDITION) ok &= WriteKey(ini, general, L"TaskbarButton", s->taskButton ? L"1" : L"0");
     BOOL mon = s->bandOn == BANDON_MONITOR;
     ok &= WriteKey(ini, general, L"TaskbarBandOn", s->bandOn >= 0 && s->bandOn < BANDON_COUNT ? BANDON_NAMES[s->bandOn] : L"Main");
     ok &= WriteKey(ini, general, L"TaskbarBandMonitor", mon ? s->bandMonitor : NULL);

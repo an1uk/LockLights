@@ -47,6 +47,7 @@
 #define WM_BAND_LOCATED (WM_APP + 21)
 #define TIMER_LAYOUT 1
 #define TIMER_LOCATE 2
+#define TIMER_RETRY_LOCATE 3
 #define LAYOUT_DELAY_MS 60
 #define LOCATE_DELAY_MS 300   /* let the taskbar finish animating buttons */
 #define MAX_OBSTACLES 128
@@ -95,7 +96,8 @@ static HWINEVENTHOOK g_hookMove, g_hookShow;
 static DWORD         g_hookPid;
 static UINT          g_msgShellHook;
 static BOOL          g_state[LOCK_COUNT];
-static BOOL          g_shown;      /* any band on screen                 */
+static BOOL          g_shown;      /* all requested bands are visible    */
+static int           g_expected, g_locateRetries;
 static HMONITOR      g_target;     /* BANDON_MONITOR: its monitor now    */
 static BOOL          g_busy, g_pending;
 static BOOL          g_paintFailed;
@@ -122,7 +124,7 @@ static int TextWidth(HDC dc, const wchar_t *s)
 
 static void LineText(wchar_t *buf, size_t cch, int i, BOOL on)
 {
-    StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_ShortName(i), App_Str(on ? IDS_ON : IDS_OFF));
+    Lang_LockState(buf, cch, IDS_OSD_FMT, Locks_ShortName(i), on);
 }
 
 /* Size everything for `mode`; returns the band's width. Text widths use the
@@ -133,7 +135,7 @@ static int Measure(Layout *L, HDC dc, int mode)
     L->icon   = GetSystemMetricsForDpi(SM_CXSMICON, (UINT)L->dpi);
     L->gapIn  = Scale(6, L->dpi);
     L->gapOut = Scale(mode == MODE_ICONS ? 6 : 14, L->dpi);
-    L->fontPx = Scale(12, L->dpi);
+    L->fontPx = MulDiv(Scale(12, L->dpi), (int)App_TextScale(), 100);
     HFONT f = MakeFont(L->fontPx, FW_NORMAL);
     HGDIOBJ of = SelectObject(dc, f);
     int w = Scale(4, L->dpi) * 2; /* side padding */
@@ -212,7 +214,7 @@ static BOOL Paint(Band *b, const Layout *L, int w, int h)
                 SetTextColor(dc, RGB(255, 255, 255));
                 RECT r1 = { x, top, x + L->textW[k], top + lineH };
                 DrawTextW(dc, Locks_ShortName(i), -1, &r1, DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | flags);
-                SetTextColor(dc, RGB(0xB8, 0xB8, 0xB8));
+                SetTextColor(dc, App_HighContrast() ? RGB(255, 255, 255) : RGB(0xB8, 0xB8, 0xB8));
                 RECT r2 = { x, top + lineH, x + L->textW[k], top + 2 * lineH };
                 DrawTextW(dc, App_Str(g_state[i] ? IDS_ON : IDS_OFF), -1, &r2,
                           DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | flags);
@@ -347,7 +349,12 @@ static BOOL LocateFromWindows(HWND host, BOOL isMain, Geo *g)
     } else {
         tasks = FindDescendant(host, L"MSTaskListWClass");
     }
-    if (tasks && IsWindowVisible(tasks) && GetWindowRect(tasks, &sr)) AddObstacle(g, &sr);
+    /* XAML taskbars may expose a container spanning the whole button
+     * area, or omit the child HWND. Measure individual buttons via UIA. */
+    if (!tasks || !IsWindowVisible(tasks) || !GetWindowRect(tasks, &sr)) return FALSE;
+    AddObstacle(g, &sr);
+    if (max(ar.left - g->stopL, g->stopR - ar.right) < Scale(36, (int)GetDpiForWindow(host)))
+        return FALSE;
     g->ok = TRUE;
     return TRUE;
 }
@@ -360,7 +367,7 @@ static const CLSID kClsidCUIAutomation =
 static const IID kIidIUIAutomation =
     { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } };
 
-typedef struct { HWND host; Geo geo; } Found;
+typedef struct { HWND host; RECT bounds; Geo geo; } Found;
 typedef struct { HWND ctl; LONG gen; int n; Found f[MAX_BANDS]; } Job;
 
 static BOOL IsTrayItem(BSTR id, BSTR cls)
@@ -381,7 +388,9 @@ static void LocateFromUia(IUIAutomation *uia, Found *f)
     IUIAutomationCacheRequest *cr = NULL;
     IUIAutomationCondition *all = NULL;
     IUIAutomationElementArray *arr = NULL;
-    static RECT obst[MAX_OBSTACLES];
+    f->bounds = tb;
+    RECT obst[MAX_OBSTACLES];
+    BOOL incomplete = FALSE;
     int nObst = 0;
     BOOL haveTray = FALSE;
     RECT tray = { 0, 0, 0, 0 };
@@ -401,7 +410,7 @@ static void LocateFromUia(IUIAutomation *uia, Found *f)
     IUIAutomationElementArray_get_Length(arr, &len);
     for (int k = 0; k < len; k++) {
         IUIAutomationElement *e = NULL;
-        if (FAILED(IUIAutomationElementArray_GetElement(arr, k, &e)) || !e) continue;
+        if (FAILED(IUIAutomationElementArray_GetElement(arr, k, &e)) || !e) goto out;
         RECT r;
         BSTR id = NULL, cls = NULL;
         CONTROLTYPEID ct = 0;
@@ -416,8 +425,9 @@ static void LocateFromUia(IUIAutomation *uia, Found *f)
                 haveTray = TRUE;
             } else if ((ct == UIA_ButtonControlTypeId || ct == UIA_SplitButtonControlTypeId ||
                         ct == UIA_EditControlTypeId) &&
-                       r.right - r.left < (tb.right - tb.left) / 2 && nObst < MAX_OBSTACLES) {
-                obst[nObst++] = r;   /* an app button, Start, search... */
+                       r.right - r.left < (tb.right - tb.left) / 2) {
+                if (nObst == MAX_OBSTACLES) incomplete = TRUE;
+                else obst[nObst++] = r;   /* an app button, Start, search... */
             }
         }
         if (id) SysFreeString(id);
@@ -425,7 +435,13 @@ static void LocateFromUia(IUIAutomation *uia, Found *f)
         IUIAutomationElement_Release(e);
     }
 
-    if (haveTray) {
+    if (incomplete || !nObst) goto out;
+    HWND notify = FindWindowExW(f->host, NULL, L"TrayNotifyWnd", NULL);
+    RECT nativeTray;
+    if (notify && IsWindowVisible(notify) && GetWindowRect(notify, &nativeTray) &&
+        nativeTray.right > nativeTray.left) {
+        g->anchor = nativeTray;
+    } else if (haveTray) {
         g->anchor = tray;
     } else {
         /* No clock or tray (hidden by the user): the far end of the
@@ -465,20 +481,33 @@ static DWORD WINAPI LocateThread(LPVOID p)
     return 0;
 }
 
+/* Explorer can expose a taskbar before its accessibility tree is ready.
+ * Retry transient measurements for a bounded interval, then wait for a
+ * shell/display event. A crowded but valid layout needs no polling. */
+static void RetryLocate(void)
+{
+    if (g_ctl && g_locateRetries < 5) {
+        SetTimer(g_ctl, TIMER_RETRY_LOCATE, 200U << g_locateRetries, NULL);
+        g_locateRetries++;
+    }
+}
+
 /* Ask the worker to (re)locate every band that needs UI Automation. */
 static void RequestLocate(void)
 {
     if (!g_ctl) return;
     if (g_busy) { g_pending = TRUE; return; }
     Job *j = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof *j);
-    if (!j) return;
+    if (!j) { RetryLocate(); return; }
     j->ctl = g_ctl;
     j->gen = g_gen;
     for (int k = 0; k < MAX_BANDS; k++)
         if (g_band[k].wnd && g_band[k].viaUia) j->f[j->n++].host = g_band[k].host;
     if (!j->n) { HeapFree(GetProcessHeap(), 0, j); return; }
-    HANDLE t = CreateThread(NULL, 64 * 1024, LocateThread, j, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    if (!t) { HeapFree(GetProcessHeap(), 0, j); return; }
+    /* UI Automation and its providers use the calling thread's stack.
+     * Reserve the executable default and let Windows commit pages on demand. */
+    HANDLE t = CreateThread(NULL, 0, LocateThread, j, 0, NULL);
+    if (!t) { HeapFree(GetProcessHeap(), 0, j); RetryLocate(); return; }
     CloseHandle(t);
     g_busy = TRUE;
 }
@@ -487,11 +516,14 @@ static void RequestLocate(void)
 
 static void UpdateShown(void)
 {
-    BOOL any = FALSE;
-    for (int k = 0; k < MAX_BANDS; k++) any |= g_band[k].wnd && g_band[k].shown;
-    if (any == g_shown) return;
-    g_shown = any;
-    App_BandShown(any);
+    int visible = 0;
+    for (int k = 0; k < MAX_BANDS; k++)
+        if (g_band[k].wnd && g_band[k].shown) visible++;
+    BOOL complete = g_expected > 0 && visible == g_expected;
+    if (complete != g_shown) {
+        g_shown = complete;
+        App_BandShown(complete);
+    }
 }
 
 static void HideBand(Band *b)
@@ -507,11 +539,16 @@ static void LayoutBand(Band *b)
     if (!IsWindow(b->host) || !GetWindowRect(b->host, &tr) || Vertical(&tr)) { HideBand(b); return; }
     BOOL isMain = b->host == FindWindowW(L"Shell_TrayWnd", NULL);
 
-    if (!b->viaUia) {
-        Geo g;
-        memset(&g, 0, sizeof g);
-        if (LocateFromWindows(b->host, isMain, &g)) { b->geo = g; b->located = TRUE; }
-        else { b->viaUia = TRUE; b->located = FALSE; }
+    /* Explorer can regain usable native geometry after a crowded or
+     * incomplete layout, even while an older UIA request is pending. */
+    Geo native = { 0 };
+    if (LocateFromWindows(b->host, isMain, &native)) {
+        b->viaUia = FALSE;
+        b->geo = native;
+        b->located = TRUE;
+    } else if (!b->viaUia) {
+        b->viaUia = TRUE;
+        b->located = FALSE;
     }
     if (!b->located) { HideBand(b); RequestLocate(); return; }
     if (!b->geo.ok) { HideBand(b); return; }
@@ -540,8 +577,9 @@ static void LayoutBand(Band *b)
      * words don't fit across. */
     HDC dc = GetDC(NULL);
     if (!dc) { g_paintFailed = TRUE; HideBand(b); return; }
-    int heightDip = MulDiv(trayH, 96, L.dpi);
+    int heightDip = MulDiv(MulDiv(trayH, 96, L.dpi), 100, (int)App_TextScale());
     int mode = heightDip >= LOCKLIGHTS_BAND_TWO_LINE_DIP ? MODE_TWO_LINES : MODE_ONE_LINE;
+    if (heightDip < 16) mode = MODE_ICONS;
     int w = Measure(&L, dc, mode);
     if (w > room && mode == MODE_TWO_LINES) w = Measure(&L, dc, mode = MODE_ONE_LINE);
     if (w > room) w = Measure(&L, dc, mode = MODE_ICONS);
@@ -566,6 +604,10 @@ static void LayoutBand(Band *b)
     b->w = w;
     b->h = trayH;
     b->shown = TRUE;
+    wchar_t state[384], previous[384];
+    App_StatusText(state, ARRAYSIZE(state), TRUE);
+    GetWindowTextW(b->wnd, previous, ARRAYSIZE(previous));
+    if (lstrcmpW(state, previous)) SetWindowTextW(b->wnd, state);
 }
 
 static void LayoutAll(void)
@@ -641,6 +683,7 @@ static void Reconcile(void)
         /* The chosen screen has no taskbar of its own: use the main one. */
         if (n == 0) want[n++] = mainBar;
     }
+    g_expected = n;
 
     for (int k = 0; k < MAX_BANDS; k++) {
         Band *b = &g_band[k];
@@ -677,7 +720,7 @@ static void CALLBACK TaskbarEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LO
 {
     (void)hook; (void)idChild; (void)thread; (void)time;
     if (idObject != OBJID_WINDOW || !hwnd || !g_ctl) return;
-    if (IsHost(hwnd) || IsHost(GetParent(hwnd))) { ScheduleLayout(); return; }
+    if (IsHost(GetAncestor(hwnd, GA_ROOT))) { ScheduleLayout(); return; }
     /* A taskbar appearing, e.g. a screen was connected. */
     if (event == EVENT_OBJECT_SHOW && GetParent(hwnd) == NULL && IsTaskbarClass(hwnd))
         ScheduleLayout();
@@ -698,7 +741,7 @@ static LRESULT CALLBACK CtlProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         switch (wp & 0x7FFF) {
         case HSHELL_WINDOWCREATED: case HSHELL_WINDOWDESTROYED:
         case HSHELL_WINDOWREPLACED: case 16 /* HSHELL_MONITORCHANGED */:
-            if (AnyViaUia()) SetTimer(h, TIMER_LOCATE, LOCATE_DELAY_MS, NULL);
+            ScheduleLayout();
             break;
         }
         return 0;
@@ -711,7 +754,8 @@ static LRESULT CALLBACK CtlProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             Reconcile();
             LayoutAll();
             if (AnyViaUia()) SetTimer(h, TIMER_LOCATE, LOCATE_DELAY_MS, NULL);
-        } else if (wp == TIMER_LOCATE) {
+        } else if (wp == TIMER_LOCATE || wp == TIMER_RETRY_LOCATE) {
+            if (wp == TIMER_LOCATE) g_locateRetries = 0;
             RequestLocate();
         }
         return 0;
@@ -719,17 +763,24 @@ static LRESULT CALLBACK CtlProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         Job *j = (Job *)lp;
         if (j->gen == g_gen) {
             g_busy = FALSE;
+            BOOL failed = FALSE;
             for (int f = 0; f < j->n; f++)
                 for (int k = 0; k < MAX_BANDS; k++) {
                     Band *b = &g_band[k];
                     if (b->wnd && b->viaUia && b->host == j->f[f].host) {
+                        RECT bounds;
                         b->geo = j->f[f].geo;
+                        if (!GetWindowRect(b->host, &bounds) || !EqualRect(&bounds, &j->f[f].bounds))
+                            b->geo.ok = FALSE;
+                        if (!b->geo.ok) failed = TRUE;
                         b->located = TRUE;
                         LayoutBand(b);
                     }
                 }
             UpdateShown();
+            if (!failed) { g_locateRetries = 0; KillTimer(h, TIMER_RETRY_LOCATE); }
             if (g_pending) { g_pending = FALSE; RequestLocate(); }
+            else if (failed) RetryLocate();
         }
         HeapFree(GetProcessHeap(), 0, j);
         App_Trim();
@@ -863,10 +914,12 @@ BOOL Band_Sync(const BOOL *states)
     LayoutAll();
     /* Settings or the display changed: look again where UIA is used
      * (bands stay where they are meanwhile). */
+    g_locateRetries = 0;
     if (AnyViaUia()) RequestLocate();
+    int created = 0;
     for (int k = 0; k < MAX_BANDS; k++)
-        if (g_band[k].wnd) return !g_paintFailed;
-    return FALSE;
+        if (g_band[k].wnd) created++;
+    return g_expected > 0 && created == g_expected && !g_paintFailed;
 }
 
 void Band_Update(const BOOL *states)
@@ -882,6 +935,7 @@ void Band_Destroy(void)
     Unhook();
     InterlockedIncrement(&g_gen);   /* ignore any locate still running */
     g_busy = g_pending = FALSE;
+    g_expected = g_locateRetries = 0;
     for (int k = 0; k < MAX_BANDS; k++) RemoveBand(&g_band[k]);
     if (g_ctl) {
         DeregisterShellHookWindow(g_ctl);

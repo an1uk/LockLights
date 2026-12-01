@@ -1,6 +1,9 @@
 #include <string.h>
+#include <wchar.h>
+#include <strsafe.h>
 #include "lang.h"
 #include "app.h"
+#include "resource.h"
 
 #define LANG_EN MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US)
 
@@ -89,6 +92,24 @@ void Lang_Set(const wchar_t *code)
 }
 
 LANGID Lang_Current(void) { return g_lang; }
+
+void Lang_LockState(wchar_t *text, size_t count, UINT templateId,
+                    const wchar_t *name, BOOL on)
+{
+    /* Translate the punctuation and spacing, and substitute only the two
+     * literal %s markers. A translation never becomes a printf format. */
+    const wchar_t *pattern = App_Str(templateId);
+    const wchar_t *first = wcsstr(pattern, L"%s");
+    const wchar_t *second = first ? wcsstr(first + 2, L"%s") : NULL;
+    const wchar_t *state = App_Str(on ? IDS_ON : IDS_OFF);
+    if (!first || !second) {
+        StringCchPrintfW(text, count, L"%s %s", name, state);
+        return;
+    }
+    StringCchPrintfW(text, count, L"%.*s%s%.*s%s%s",
+                     (int)(first - pattern), pattern, name,
+                     (int)(second - first - 2), first + 2, state, second + 2);
+}
 
 BOOL Lang_IsRtl(void)
 {
