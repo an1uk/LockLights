@@ -26,6 +26,7 @@
 #include "app.h"
 #include "icons.h"
 #include "osd.h"
+#include "speech.h"
 #include "lang.h"
 #include "theme.h"
 #include "update.h"
@@ -34,6 +35,9 @@
 
 #ifdef LOCKLIGHTS_WINDOW_TEST
 #define WND_CLASS     L"LockLightsWindowTestWnd"
+#ifdef LOCKLIGHTS_FEEDBACK_TEST
+#include "../tests/feedback_fixture.h"
+#endif
 #define MUTEX_NAME    L"Local\\LockLights.WindowTest"
 #else
 #define WND_CLASS     L"LockLightsWnd"
@@ -48,6 +52,7 @@
 #define TIMER_POLL    3   /* fallback only: Raw Input could not be registered  */
 #define TIMER_UPDATE  4   /* is a weekly update check due? (only if enabled)   */
 
+#define TIMER_SPEAK   5   /* coalesce rapid changes into one spoken update */
 #define REFRESH_DELAY_MS   30
 #define RETRY_MAX          30
 #define POLL_MS            1000
@@ -65,7 +70,7 @@ static int      g_iconSize;
 static COLORREF g_tbColor;              /* taskbar colour the icons suit       */
 static BOOL     g_hc;                   /* high contrast when icons were built */
 static BOOL     g_state[LOCK_COUNT];
-static BOOL     g_observed[LOCK_COUNT]; /* last read from the keyboard, before Keep correction */
+static UINT     g_speechPending;
 static BOOL     g_added[LOCK_COUNT];
 static BOOL     g_hidden[LOCK_COUNT];
 static BOOL     g_combinedAdded, g_combinedHidden;
@@ -390,6 +395,20 @@ static BOOL TrayAdd(UINT id)
     NOTIFYICONDATAW nid;
     FillNid(&nid, id);
     if (!Shell_NotifyIconW(NIM_ADD, &nid)) return FALSE;
+    /* Milliseconds from process creation to Explorer accepting our first icon.
+     * Offset by one so a missing window property means "not registered". */
+    static BOOL recorded;
+    if (!recorded) {
+        FILETIME start, exitTime, kernel, user, now;
+        if (GetProcessTimes(GetCurrentProcess(), &start, &exitTime, &kernel, &user)) {
+            GetSystemTimePreciseAsFileTime(&now);
+            ULARGE_INTEGER a = { .LowPart = start.dwLowDateTime, .HighPart = start.dwHighDateTime };
+            ULARGE_INTEGER b = { .LowPart = now.dwLowDateTime, .HighPart = now.dwHighDateTime };
+            if (b.QuadPart >= a.QuadPart)
+                recorded = SetPropW(g_hwnd, L"LockLights.FirstTrayMsPlusOne",
+                                    (HANDLE)(UINT_PTR)(1 + (b.QuadPart - a.QuadPart) / 10000));
+        }
+    }
     nid.uVersion = NOTIFYICON_VERSION_4;
     Shell_NotifyIconW(NIM_SETVERSION, &nid);
     return TRUE;
@@ -463,7 +482,9 @@ static void TrayUpdateAll(void)
             if (!separate || !g_settings.lock[i].show)
                 TrayHideIcon((UINT)i, &g_added[i], &g_hidden[i]);
     }
+    BOOL wasWaiting = g_trayWaiting;
     g_trayWaiting = !ready;
+    if (wasWaiting != g_trayWaiting) Dialog_UpdateStatus();
     ScheduleRecovery();
 }
 
@@ -605,8 +626,7 @@ static BOOL Enforce(int i, BOOL state)
     if (!count[i] || now - since[i] > KEEP_WINDOW_MS) { since[i] = now; count[i] = 0; }
     if (count[i] >= KEEP_LIMIT) return FALSE;
     count[i]++;
-    Locks_Press(i);
-    return TRUE;
+    return Locks_Press(i);
 }
 
 static BOOL AnyKept(void)
@@ -623,7 +643,13 @@ void App_StatusText(wchar_t *text, size_t count, BOOL compact)
         if (compact && !g_settings.lock[i].show) continue;
         wchar_t line[96];
         Lang_LockState(line, ARRAYSIZE(line), compact ? IDS_OSD_FMT : IDS_TIP_FMT,
-                       compact ? Locks_ShortName(i) : Locks_Name(i), g_observed[i]);
+                       compact ? Locks_ShortName(i) : Locks_Name(i), g_state[i]);
+        int keep = g_settings.lock[i].keep;
+        if (!compact && keep != KEEP_ANY && g_state[i] != (keep == KEEP_ON)) {
+            StringCchCatW(line, ARRAYSIZE(line), L" (");
+            StringCchCatW(line, ARRAYSIZE(line), App_Str(keep == KEEP_ON ? IDS_KEEP_WANTS_ON : IDS_KEEP_WANTS_OFF));
+            StringCchCatW(line, ARRAYSIZE(line), L")");
+        }
         Lang_Embed(line, ARRAYSIZE(line));
         if (*text) StringCchCatW(text, count, compact ? L" \x00b7 " : L"   ");
         StringCchCatW(text, count, line);
@@ -634,32 +660,28 @@ static void Refresh(BOOL force)
 {
     BOOL now[LOCK_COUNT];
     Locks_Read(now);
-    BOOL observedChange = memcmp(now, g_observed, sizeof now) != 0;
-    memcpy(g_observed, now, sizeof now);
-    /* A held lock that was changed is put straight back. Its icon keeps
-     * the held state meanwhile, so it doesn't flicker or pop up; a second
-     * look confirms the press worked. */
-    BOOL corrected = FALSE;
-    for (int i = 0; i < LOCK_COUNT; i++)
-        if (Enforce(i, now[i])) { now[i] = !now[i]; corrected = TRUE; }
-    if (corrected) ScheduleRefresh();
-
+    BOOL sent = FALSE;
     BOOL any = force;
     int  changed = -1;
     for (int i = 0; i < LOCK_COUNT; i++) {
+        /* Windows confirms a correction only on a subsequent state read. */
+        if (Enforce(i, now[i])) sent = TRUE;
         if (now[i] != g_state[i]) {
             g_state[i] = now[i];
             any = TRUE;
             if (g_settings.lock[i].show) changed = i;
+            if (g_settings.lock[i].speak) g_speechPending |= 1U << i;
         }
     }
-    if (any || observedChange) Dialog_UpdateStatus();
+    if (sent) ScheduleRefresh();
     if (!any) return;
+    if (g_speechPending) SetTimer(g_hwnd, TIMER_SPEAK, 180, NULL);
+    Dialog_UpdateStatus();
     TrayUpdateAll();
     if (!STORE_EDITION && g_settings.taskbarBand) Band_Update(g_state);
     if (!STORE_EDITION) NotifyAddon();
     if (changed >= 0 && g_settings.popup)
-        Osd_Show(changed, g_state[changed]);
+        Osd_Show(changed, g_state[changed], &g_settings, FALSE);
 }
 
 static void ScheduleRefresh(void)
@@ -677,6 +699,28 @@ static void CALLBACK ForegroundChanged(HWINEVENTHOOK hook, DWORD event, HWND hwn
     ScheduleRefresh();
 }
 
+static void SpeakChanges(void)
+{
+    wchar_t text[512] = L"";
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        if (!(g_speechPending & (1U << i)) || !g_settings.lock[i].speak) continue;
+        wchar_t line[96];
+        Lang_LockState(line, ARRAYSIZE(line), IDS_OSD_FMT, Locks_Name(i), g_state[i]);
+        if (*text) StringCchCatW(text, ARRAYSIZE(text), L". ");
+        StringCchCatW(text, ARRAYSIZE(text), line);
+    }
+    g_speechPending = 0;
+    if (*text) Speech_Say(text);
+}
+
+UINT App_SurfaceStatus(void)
+{
+    if (g_trayWaiting) return IDS_SHELL_WAIT;
+    if (STORE_EDITION) return g_settings.taskButton ? IDS_BUTTON_ACTIVE : IDS_TRAY_ACTIVE;
+    if (!g_settings.taskbarBand) return IDS_TRAY_ACTIVE;
+    return g_bandShown ? IDS_BAND_ACTIVE : IDS_BAND_FALLBACK;
+}
+
 /* Create, update or remove the taskbar band to match the settings. */
 static void SyncBand(void)
 {
@@ -688,6 +732,7 @@ static void SyncBand(void)
         Band_Destroy();
     }
     ScheduleRecovery();
+    Dialog_UpdateStatus();
 }
 
 void App_BandShown(BOOL shown)
@@ -696,6 +741,7 @@ void App_BandShown(BOOL shown)
     if (g_exiting || shown == g_bandShown) return;
     g_bandShown = shown;
     TrayUpdateAll();
+    Dialog_UpdateStatus();
 }
 
 void App_IndicatorClick(int lock)
@@ -711,7 +757,7 @@ void App_IndicatorClick(int lock)
 static void Rebuild(void)
 {
     Locks_Read(g_state);
-    memcpy(g_observed, g_state, sizeof g_state);
+    /* Establish a baseline silently on startup and settings changes. */
     Dialog_UpdateStatus();
     BuildIcons();
     g_retries = 0;
@@ -726,6 +772,9 @@ int App_Apply(const Settings *s, BOOL autostart)
     if (!Settings_Save(s)) return APPLY_SAVE_FAILED;
     if (lstrcmpiW(s->lang, g_settings.lang) != 0) Lang_Set(s->lang);
     g_settings = *s;
+    KillTimer(g_hwnd, TIMER_SPEAK);
+    g_speechPending = 0;
+    Speech_Close();
     BOOL startupOk = autostart == Autostart_IsEnabled() || Autostart_Set(autostart);
     Rebuild();
     if (!STORE_EDITION) ScheduleUpdates();
@@ -788,7 +837,7 @@ static void ShowMenu(int x, int y)
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_settings.lock[i].show) continue;
         wchar_t state[128], item[192];
-        Lang_LockState(state, ARRAYSIZE(state), IDS_TIP_FMT, Locks_Name(i), g_observed[i]);
+        Lang_LockState(state, ARRAYSIZE(state), IDS_TIP_FMT, Locks_Name(i), g_state[i]);
         BOOL canToggle = g_settings.clickToggle && g_settings.lock[i].keep == KEEP_ANY;
         if (canToggle)
             StringCchPrintfW(item, ARRAYSIZE(item), L"%s (%s)", state, App_Str(IDS_DOCK_TOGGLE));
@@ -839,6 +888,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             g_retryPending = FALSE;
             if (g_trayWaiting) TrayUpdateAll();
             if (g_bandWaiting) SyncBand();
+        } else if (wp == TIMER_SPEAK) {
+            KillTimer(hwnd, TIMER_SPEAK);
+            SpeakChanges();
         } else if (wp == TIMER_POLL) {
             Refresh(FALSE);
         } else if (!STORE_EDITION && wp == TIMER_UPDATE) {
@@ -937,6 +989,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
 
     case WM_DESTROY:
+        Speech_Close();
+        RemovePropW(hwnd, L"LockLights.FirstTrayMsPlusOne");
         TrayRemoveAll();
         if (!STORE_EDITION) NotifyAddon(); /* the add-on re-checks shortly and finds us gone */
         PostQuitMessage(0);

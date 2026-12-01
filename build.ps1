@@ -73,7 +73,7 @@ else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections',
 
 $sources = Get-ChildItem $src -Filter *.c | ForEach-Object FullName
 $libs    = '-luser32', '-lgdi32', '-lshell32', '-lcomdlg32', '-ladvapi32', '-lwtsapi32',
-           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32', '-luuid'
+           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32', '-luuid', '-lsapi'
 # DLLs needed only now and then (update checks, the colour picker, the
 # Settings window's theming, COM for finding secondary taskbars' clocks)
 # load on first use instead of at start-up.

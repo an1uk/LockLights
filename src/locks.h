@@ -32,4 +32,4 @@ void Locks_Read(BOOL out[LOCK_COUNT]);
 void Locks_Toggle(int i);
 
 /* Send lock i's key press now, with no debounce. */
-void Locks_Press(int i);
+BOOL Locks_Press(int i);

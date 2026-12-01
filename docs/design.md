@@ -74,8 +74,8 @@ hardware-only and invisible to Windows).
 - **Keep on/off** (Caps, Num and Scroll Lock only) checks the state on
   every refresh, which already follows each lock key press, focus change,
   unlock and resume, so it costs nothing while idle. A lock found in the
-  wrong state gets its key sent straight back (no debounce), and its icon
-  keeps the held state meanwhile, so it doesn't flicker or pop up. Insert
+  wrong state triggers a correction attempt. Indicators show the state Windows
+  last reported. Settings also shows the desired state until Windows confirms it. Insert
   and Kana are excluded: their key press also reaches the focused app
   (overtype mode, the IME). If something keeps undoing the correction
   (another program or a keyboard driver), it pauses after 10 corrections

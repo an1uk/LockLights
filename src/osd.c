@@ -26,6 +26,7 @@ static int  g_lock;
 static BOOL g_on;
 static int  g_alpha;
 static UINT g_dpi = 96;
+static Settings g_style; /* includes unapplied choices for a Settings preview */
 
 static int Px(int dip) { return MulDiv(dip, (int)g_dpi, 96); }
 
@@ -42,14 +43,18 @@ static void Text(wchar_t *buf, size_t cch)
     Lang_Embed(buf, cch);
 }
 
-/* Size and place the pop-up on the monitor the mouse is on, at the chosen
- * height: top, a third down, centre, two thirds down or bottom. */
+/* Use the selected monitor and position inside its work area. */
 static void Layout(void)
 {
-    POINT pt;
-    GetCursorPos(&pt);
+    HWND foreground = g_style.popupActiveWindow ? GetForegroundWindow() : NULL;
+    HMONITOR monitor = foreground ? MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL) : NULL;
+    if (!monitor) {
+        POINT pt = {0};
+        GetCursorPos(&pt);
+        monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
+    }
     MONITORINFO mi = { sizeof mi, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 };
-    GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY), &mi);
+    if (!GetMonitorInfoW(monitor, &mi)) return;
     RECT wa = mi.rcWork;
 
     /* Move onto that monitor first so the window takes on its DPI. */
@@ -77,7 +82,7 @@ static void Layout(void)
      * clear of title bars' buttons; the bottom leaves room above the taskbar;
      * the others centre the pop-up on their line. */
     int wh = wa.bottom - wa.top, y;
-    switch (g_settings.popupPos) {
+    switch (g_style.popupPos) {
     case POS_TOP:    y = wa.top + Px(48);               break;
     case POS_THIRD:  y = wa.top + wh / 3 - h / 2;       break;
     case POS_CENTRE: y = wa.top + (wh - h) / 2;         break;
@@ -107,9 +112,9 @@ static void Paint(HWND h)
     /* The lock's own tray icon, large. */
     int isz = Px(32);
     IconLook lk;
-    App_GetLockLook(&g_settings, g_lock, &lk);
+    App_GetLockLook(&g_style, g_lock, &lk);
     HICON on = NULL, off = NULL;
-    Icon_CreatePair(&lk, g_settings.lock[g_lock].on, g_settings.lock[g_lock].off, isz, &on, &off);
+    Icon_CreatePair(&lk, g_style.lock[g_lock].on, g_style.lock[g_lock].off, isz, &on, &off);
     HICON ic = g_on ? on : off;
     if (ic) DrawIconEx(dc, Px(16), (rc.bottom - isz) / 2, ic, isz, isz, 0, NULL, DI_NORMAL);
     if (on)  DestroyIcon(on);
@@ -168,10 +173,10 @@ static LRESULT CALLBACK OsdProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(h, msg, wp, lp);
 }
 
-void Osd_Show(int lock, BOOL on)
+void Osd_Show(int lock, BOOL on, const Settings *settings, BOOL preview)
 {
     QUERY_USER_NOTIFICATION_STATE qs;
-    if (SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
+    if (!preview && SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
         (qs == QUNS_BUSY || qs == QUNS_RUNNING_D3D_FULL_SCREEN || qs == QUNS_PRESENTATION_MODE))
         return;
 
@@ -196,6 +201,7 @@ void Osd_Show(int lock, BOOL on)
         if (!g_osd) return;
     }
 
+    g_style = *settings;
     g_lock  = lock;
     g_on    = on;
     g_alpha = App_HighContrast() ? 255 : ALPHA_MAX;

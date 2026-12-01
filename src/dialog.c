@@ -12,6 +12,7 @@
 #include <strsafe.h>
 #include "app.h"
 #include "icons.h"
+#include "osd.h"
 #include "lang.h"
 #include "theme.h"
 #include "resource.h"
@@ -309,7 +310,8 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_LBL_SHOW, IDS_COL_SHOW },  { IDC_LBL_ONLABEL, IDS_COL_ON },
     { IDC_LBL_OFFLABEL, IDS_COL_OFF }, { IDC_LBL_HIDE, IDS_COL_HIDE },
     { IDC_LBL_COLOR, IDS_COL_COLOR }, { IDC_STATUS_LABEL, IDS_STATUS },
-    { IDC_TASKBUTTON, IDS_TASKBUTTON },
+    { IDC_TASKBUTTON, IDS_TASKBUTTON }, { IDC_SPEAK_LABEL, IDS_SPEAK_CHANGES },
+    { IDC_POPUP_ACTIVE, IDS_POPUP_ACTIVE }, { IDC_TEST_POPUP, IDS_TEST_POPUP },
     { IDC_LBL_ON, IDS_LBL_ON }, { IDC_LBL_OFF, IDS_LBL_OFF }, { IDC_LBL_TEXT, IDS_LBL_TEXT },
     { IDC_PRESETS, IDS_BTN_PRESETS },
     { IDC_LBL_ONSTYLE, IDS_LBL_ONSTYLE }, { IDC_LBL_OFFSTYLE, IDS_LBL_OFFSTYLE },
@@ -395,7 +397,8 @@ static void DescribeColors(HWND d)
 static void DescribeControls(HWND d)
 {
     static const struct { int base; UINT label; } cols[] = {
-        {IDC_SHOW_BASE, IDS_COL_SHOW}, {IDC_ON_BASE, IDS_COL_ON}, {IDC_OFF_BASE, IDS_COL_OFF},
+        {IDC_SPEAK_BASE, IDS_SPEAK_CHANGES}, {IDC_SHOW_BASE, IDS_COL_SHOW},
+        {IDC_ON_BASE, IDS_COL_ON}, {IDC_OFF_BASE, IDS_COL_OFF},
         {IDC_HIDE_BASE, IDS_COL_HIDE}, {IDC_LCOLOR_BASE, IDS_COL_COLOR}, {IDC_KEEP_BASE, IDS_COL_KEEP}
     };
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -418,6 +421,7 @@ static void DescribeControls(HWND d)
         StringCchPrintfW(label, ARRAYSIZE(label), L"%s %s", App_Str(IDS_COL_COLOR), App_Str(swatches[k]));
         Describe(d, IDC_COLOR_ON + (int)k, PROPID_ACC_NAME, label);
     }
+    Describe(d, IDC_SURFACE, PROPID_ACC_NAME, App_Str(IDS_HDR_INDICATORS));
     Describe(d, IDC_LBL_KEEP, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_KEEP));
     Describe(d, IDC_BANDON, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_DISPLAY));
     Describe(d, IDC_COMBINE, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_COMBINE));
@@ -430,6 +434,11 @@ void Dialog_UpdateStatus(void)
     App_StatusText(text, ARRAYSIZE(text), FALSE);
     GetDlgItemTextW(g_dlg, IDC_STATUS, current, ARRAYSIZE(current));
     if (lstrcmpW(text, current)) SetDlgItemTextW(g_dlg, IDC_STATUS, text);
+    StringCchPrintfW(text, ARRAYSIZE(text), L"%s \x00b7 %s",
+                     App_Str(STORE_EDITION ? IDS_STORE_EDITION : IDS_GITHUB_EDITION),
+                     App_Str(App_SurfaceStatus()));
+    GetDlgItemTextW(g_dlg, IDC_SURFACE, current, ARRAYSIZE(current));
+    if (lstrcmpW(text, current)) SetDlgItemTextW(g_dlg, IDC_SURFACE, text);
     if (STORE_EDITION && g_settings.taskButton) {
         wchar_t compact[384];
         App_StatusText(compact, ARRAYSIZE(compact), TRUE);
@@ -461,14 +470,6 @@ static void FillCombo(HWND combo, UINT firstStr, int count, int sel)
         SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)App_Str(firstStr + (UINT)k));
     SendMessageW(combo, CB_SETCURSEL, (WPARAM)sel, 0);
 }
-
-/* The position only matters while the pop-up is on. */
-static void EnablePopupPos(HWND d, BOOL on)
-{
-    EnableWindow(GetDlgItem(d, IDC_POPUPPOS), on);
-    EnableWindow(GetDlgItem(d, IDC_LBL_POPUPPOS), on);
-}
-
 /* "Show on" for the taskbar indicators: item data is BANDON_MAIN,
  * BANDON_ALL, BANDON_MONITOR + index into g_mons, or BANDON_GONE for a
  * saved monitor that isn't connected now (kept so it isn't lost). */
@@ -551,6 +552,8 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
         SetDlgItemTextW(d, IDC_SHOW_BASE + i, Locks_Name(i));
         Check(d, IDC_SHOW_BASE + i, s->lock[i].show);
         Check(d, IDC_HIDE_BASE + i, s->lock[i].hideOff);
+        SetDlgItemTextW(d, IDC_SPEAK_BASE + i, Locks_ShortName(i));
+        Check(d, IDC_SPEAK_BASE + i, s->lock[i].speak);
         SendDlgItemMessageW(d, IDC_ON_BASE + i,  EM_SETLIMITTEXT, LABEL_MAX - 1, 0);
         SendDlgItemMessageW(d, IDC_OFF_BASE + i, EM_SETLIMITTEXT, LABEL_MAX - 1, 0);
         SetDlgItemTextW(d, IDC_ON_BASE + i,  s->lock[i].on);
@@ -588,7 +591,8 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     for (int k = 0; k < POS_COUNT; k++)
         SendMessageW(pos, CB_ADDSTRING, 0, (LPARAM)App_Str(posStr[k]));
     SendMessageW(pos, CB_SETCURSEL, (WPARAM)s->popupPos, 0);
-    EnablePopupPos(d, s->popup);
+    Check(d, IDC_POPUP_ACTIVE, s->popupActiveWindow);
+
     Check(d, IDC_COMBINE,     s->combine);
     if (STORE_EDITION) Check(d, IDC_TASKBUTTON, s->taskButton);
     DescribeColors(d);
@@ -611,6 +615,7 @@ static void ReadControls(HWND d)
     for (int i = 0; i < LOCK_COUNT; i++) {
         g_edit.lock[i].show    = Checked(d, IDC_SHOW_BASE + i);
         g_edit.lock[i].hideOff = Checked(d, IDC_HIDE_BASE + i);
+        g_edit.lock[i].speak   = Checked(d, IDC_SPEAK_BASE + i);
         GetDlgItemTextW(d, IDC_ON_BASE + i,  g_edit.lock[i].on,  LABEL_MAX);
         GetDlgItemTextW(d, IDC_OFF_BASE + i, g_edit.lock[i].off, LABEL_MAX);
         LRESULT k = SendDlgItemMessageW(d, IDC_KEEP_BASE + i, CB_GETCURSEL, 0, 0);
@@ -622,6 +627,7 @@ static void ReadControls(HWND d)
     if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;
     g_edit.clickToggle = Checked(d, IDC_CLICKTOGGLE);
     g_edit.popup       = Checked(d, IDC_POPUP);
+    g_edit.popupActiveWindow = Checked(d, IDC_POPUP_ACTIVE);
     sel = SendDlgItemMessageW(d, IDC_POPUPPOS, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < POS_COUNT) g_edit.popupPos = (int)sel;
     g_edit.combine     = Checked(d, IDC_COMBINE);
@@ -1047,8 +1053,9 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_COLOR_OFF:  PickColor(d, &g_edit.offColor);  DescribeColors(d); InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
         case IDC_COLOR_TEXT: PickColor(d, &g_edit.textColor); DescribeColors(d); InvalidateRect((HWND)lp, NULL, TRUE); return TRUE;
         case IDC_PRESETS:    ShowPresets(d); DescribeColors(d); return TRUE;
-        case IDC_POPUP:
-            if (code == BN_CLICKED) EnablePopupPos(d, Checked(d, IDC_POPUP));
+        case IDC_TEST_POPUP:
+            ReadControls(d);
+            Osd_Show(0, TRUE, &g_edit, TRUE);
             return TRUE;
         case IDC_TASKBARBAND:
             if (code == BN_CLICKED) {

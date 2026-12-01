@@ -129,6 +129,7 @@ void Settings_Defaults(Settings *s)
     s->clickToggle = FALSE;
     s->popup       = FALSE;
     s->popupPos    = POS_BOTTOM;
+    s->popupActiveWindow = FALSE;
     s->combine     = FALSE;
     s->taskbarBand = FALSE;
     s->taskButton  = FALSE;
@@ -139,6 +140,7 @@ void Settings_Defaults(Settings *s)
     for (int i = 0; i < LOCK_COUNT; i++) {
         s->lock[i].show    = LOCKS[i].defShow;
         s->lock[i].hideOff = FALSE;
+        s->lock[i].speak = FALSE;
         s->lock[i].keep    = KEEP_ANY;
         s->lock[i].color   = CLR_INVALID;
         StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
@@ -173,6 +175,7 @@ void Settings_Load(Settings *s)
     s->popup       = GetPrivateProfileIntW(L"General", L"Popup",       s->popup,       ini) != 0;
     GetPrivateProfileStringW(L"General", L"PopupPosition", L"Bottom", name, 16, ini);
     s->popupPos    = LookupName(name, POS_NAMES, POS_COUNT, POS_BOTTOM);
+    s->popupActiveWindow = GetPrivateProfileIntW(L"General", L"PopupActiveWindow", 0, ini) != 0;
     s->combine     = GetPrivateProfileIntW(L"General", L"Combine",     s->combine,     ini) != 0;
     s->taskbarBand = GetPrivateProfileIntW(L"General", L"TaskbarBand", s->taskbarBand, ini) != 0;
     GetPrivateProfileStringW(L"General", L"TaskbarBandOn", L"Main", name, 16, ini);
@@ -190,6 +193,7 @@ void Settings_Load(Settings *s)
         LockCfg *c = &s->lock[i];
         c->show    = GetPrivateProfileIntW(LOCKS[i].key, L"Show", c->show, ini) != 0;
         c->hideOff = GetPrivateProfileIntW(LOCKS[i].key, L"HideWhenOff", c->hideOff, ini) != 0;
+        c->speak = GetPrivateProfileIntW(LOCKS[i].key, L"Speak", 0, ini) != 0;
         c->color   = ReadColor(LOCKS[i].key, L"OnColor", CLR_INVALID);
         GetPrivateProfileStringW(LOCKS[i].key, L"Keep", L"", name, 16, ini);
         c->keep    = LookupName(name, KEEP_NAMES, KEEP_COUNT, KEEP_ANY);
@@ -233,6 +237,7 @@ static BOOL WriteSettings(const wchar_t *ini, const Settings *s)
         ok &= WriteKey(ini, general, L"OffStyle", OFF_NAMES[s->offStyle]);
     ok &= WriteKey(ini, general, L"ClickToggle", s->clickToggle ? L"1" : L"0");
     ok &= WriteKey(ini, general, L"Popup", s->popup ? L"1" : L"0");
+    ok &= WriteKey(ini, general, L"PopupActiveWindow", s->popupActiveWindow ? L"1" : L"0");
     ok &= WriteKey(ini, general, L"PopupPosition", s->popupPos >= 0 && s->popupPos < POS_COUNT ? POS_NAMES[s->popupPos] : L"Bottom");
     ok &= WriteKey(ini, general, L"Combine", s->combine ? L"1" : L"0");
     ok &= WriteKey(ini, general, L"TaskbarBand", s->taskbarBand ? L"1" : L"0");
@@ -252,6 +257,7 @@ static BOOL WriteSettings(const wchar_t *ini, const Settings *s)
         const wchar_t *keep = c->keep > KEEP_ANY && c->keep < KEEP_COUNT ? KEEP_NAMES[c->keep] : NULL;
         ok &= WriteKey(ini, key, L"Show", c->show ? L"1" : L"0");
         ok &= WriteKey(ini, key, L"HideWhenOff", c->hideOff ? L"1" : L"0");
+        ok &= WriteKey(ini, key, L"Speak", c->speak ? L"1" : L"0");
         ok &= WriteKey(ini, key, L"Keep", keep);
         ok &= WriteColor(ini, key, L"OnColor", c->color);
         ok &= WriteKey(ini, key, L"OnLabel", c->on);

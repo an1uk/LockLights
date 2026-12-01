@@ -5,6 +5,13 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- Settings shows the running edition, where its indicators are available and the outstanding request when Windows cannot restore a held key.
+- Pop-ups can follow the active window. **Test pop-up** previews placement and appearance while you edit.
+- Enable spoken state changes separately for each lock. Speech starts disabled.
+- The Windows build workflow records time to first tray registration and one minute of idle CPU and memory use.
+
 ## 1.5.5
 
 - LockLights sets up its tray indicators before optional startup work.

@@ -102,10 +102,34 @@ int wmain(int argc, wchar_t **argv)
     CHECK(CheckName(GetDlgItem(d, IDC_KEEP_BASE + 1), L"Num Lock, Keep"));
     CHECK(CheckName(GetDlgItem(d, IDC_ON_BASE + 1), L"Num Lock, Label when on"));
     CHECK(CheckName(GetDlgItem(d, IDC_STATUS), L"Current state"));
+    CHECK(CheckName(GetDlgItem(d, IDC_SPEAK_BASE + 1), L"Num Lock, Speak changes to these locks"));
+    SendDlgItemMessageW(d, IDC_SURFACE, WM_GETTEXT, ARRAYSIZE(summary), (LPARAM)summary);
+    CHECK(wcsstr(summary, L"Microsoft Store edition"));
+    CHECK(IsDlgButtonChecked(d, IDC_SPEAK_BASE) == BST_UNCHECKED);
+    HWND beforePreview = GetForegroundWindow();
+    SHORT beforeCaps = GetKeyState(VK_CAPITAL) & 1;
+    SendDlgItemMessageW(d, IDC_POPUP_ACTIVE, BM_CLICK, 0, 0);
+    SendDlgItemMessageW(d, IDC_TEST_POPUP, BM_CLICK, 0, 0);
+    HWND osd = WaitWindow(L"LockLightsOsd");
+    CHECK(osd && IsWindowVisible(osd));
+    GetWindowTextW(osd, title, ARRAYSIZE(title));
+    CHECK(wcsstr(title, L"Caps Lock On") && (GetWindowLongPtrW(osd, GWL_EXSTYLE) & WS_EX_NOACTIVATE));
+    CHECK(GetForegroundWindow() == beforePreview && (GetKeyState(VK_CAPITAL) & 1) == beforeCaps);
+    POINT pointer = {0};
+    GetCursorPos(&pointer);
+    HMONITOR expected = beforePreview ? MonitorFromWindow(beforePreview, MONITOR_DEFAULTTONULL) : NULL;
+    if (!expected) expected = MonitorFromPoint(pointer, MONITOR_DEFAULTTOPRIMARY);
+    CHECK(MonitorFromWindow(osd, MONITOR_DEFAULTTONEAREST) == expected);
+    CHECK(!GetPrivateProfileIntW(L"General", L"PopupActiveWindow", 0, ini));
     CHECK((GetWindowLongPtrW(GetDlgItem(d, IDC_LBL_KEEP), GWL_STYLE) & WS_TABSTOP) != 0);
     RECT field;
     GetWindowRect(GetDlgItem(d, IDC_ON_BASE), &field);
     CHECK(field.bottom - field.top >= MulDiv(27, (int)GetDpiForWindow(d), 96));
+    RECT swatch, hide, keep;
+    GetWindowRect(GetDlgItem(d, IDC_LCOLOR_BASE), &swatch);
+    GetWindowRect(GetDlgItem(d, IDC_HIDE_BASE), &hide);
+    GetWindowRect(GetDlgItem(d, IDC_KEEP_BASE), &keep);
+    CHECK(swatch.right <= hide.left && hide.right <= keep.left);
     HWND help = GetDlgItem(d, IDC_LBL_KEEP);
     SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)help, TRUE);
     PostMessageW(help, WM_KEYDOWN, VK_RETURN, 0);
@@ -117,10 +141,37 @@ int wmain(int argc, wchar_t **argv)
     }
     CHECK(explanation);
     SendMessageW(explanation, WM_COMMAND, IDOK, 0);
+    SendDlgItemMessageW(d, IDC_SPEAK_BASE, BM_CLICK, 0, 0);
+    SendDlgItemMessageW(d, IDC_SPEAK_BASE + 1, BM_CLICK, 0, 0);
+    SendDlgItemMessageW(d, IDC_KEEP_BASE, CB_SETCURSEL, 1, 0);
+    SendMessageW(d, WM_COMMAND, IDC_APPLY, 0);
+    for (int i = 0; i < 100 && !GetPropW(controller, L"LockLights.TestRejected"); i++) Sleep(20);
+    CHECK((UINT_PTR)GetPropW(controller, L"LockLights.TestRejected") == 1);
+    SendDlgItemMessageW(d, IDC_STATUS, WM_GETTEXT, ARRAYSIZE(summary), (LPARAM)summary);
+    CHECK(wcsstr(summary, L"Caps Lock: Off (Keep on requested)"));
+    CHECK(GetPrivateProfileIntW(L"General", L"PopupActiveWindow", 0, ini));
+    CHECK(!GetPropW(controller, L"LockLights.TestSpeechCount"));
     SendDlgItemMessageW(d, IDC_TASKBUTTON, BM_CLICK, 0, 0);
     SendMessageW(d, WM_COMMAND, IDOK, 0);
     CHECK(IsIconic(d));
     CHECK(GetPrivateProfileIntW(L"General", L"TaskbarButton", 0, ini) == 1);
+    /* While another window has focus, deliver several observed states before
+     * the speech timer fires. Scroll is unselected and must stay silent. */
+    HWND beforeSpeech = GetForegroundWindow();
+    for (UINT_PTR mask = 1; mask <= 7; mask += 3) {
+        CHECK(SetPropW(controller, L"LockLights.TestStates", (HANDLE)mask));
+        SendMessageW(controller, WM_TIMER, 1, 0);
+    }
+    for (int i = 0; i < 100 && !GetPropW(controller, L"LockLights.TestSpeechCount"); i++) Sleep(20);
+    CHECK((UINT_PTR)GetPropW(controller, L"LockLights.TestSpeechCount") == 1);
+    GetWindowTextW(controller, title, ARRAYSIZE(title));
+    CHECK(!wcscmp(title, L"Caps Lock On. Num Lock On"));
+    CHECK(IsIconic(d) && GetForegroundWindow() == beforeSpeech);
+    SendMessageW(controller, WM_TIMER, 1, 0);
+    Sleep(250);
+    CHECK((UINT_PTR)GetPropW(controller, L"LockLights.TestSpeechCount") == 1);
+    SendDlgItemMessageW(d, IDC_STATUS, WM_GETTEXT, ARRAYSIZE(summary), (LPARAM)summary);
+    CHECK(wcsstr(summary, L"Caps Lock: On") && !wcsstr(summary, L"Keep on requested"));
     GetWindowTextW(d, title, ARRAYSIZE(title));
     CHECK(wcsstr(title, L"Caps ") && wcsstr(title, L"Num "));
     Stop();
@@ -133,6 +184,14 @@ int wmain(int argc, wchar_t **argv)
     PostMessageW(controller, WM_APP + 2, 0, 0);
     for (int i = 0; i < 120 && IsIconic(d); i++) Sleep(25);
     CHECK(!IsIconic(d));
+    CHECK(IsDlgButtonChecked(d, IDC_SPEAK_BASE) == BST_CHECKED);
+    SendDlgItemMessageW(d, IDC_SPEAK_BASE, BM_CLICK, 0, 0);
+    SendDlgItemMessageW(d, IDC_SPEAK_BASE + 1, BM_CLICK, 0, 0);
+    SendMessageW(d, WM_COMMAND, IDC_APPLY, 0);
+    CHECK(SetPropW(controller, L"LockLights.TestStates", (HANDLE)(UINT_PTR)3));
+    SendMessageW(controller, WM_TIMER, 1, 0);
+    Sleep(250);
+    CHECK(!GetPropW(controller, L"LockLights.TestSpeechCount"));
     SendDlgItemMessageW(d, IDC_TASKBUTTON, BM_CLICK, 0, 0);
     SendMessageW(d, WM_CLOSE, 0, 0);
     CHECK(IsIconic(d) && IsDlgButtonChecked(d, IDC_TASKBUTTON) == BST_CHECKED);
@@ -147,7 +206,7 @@ int wmain(int argc, wchar_t **argv)
     SendMessageW(controller, WM_APP + 2, 0, 0);
     d = WaitWindow(L"#32770");
     CHECK(d && (GetWindowLongPtrW(d, GWL_EXSTYLE) & WS_EX_LAYOUTRTL));
-    puts("Store window, quiet restart, restore, cancel, screen-reader names, keyboard help, 200% text, RTL and opt-out passed");
+    puts("Store window, popup preview, rejected Keep, coalesced speech, opt-out, accessible names, 200% text and RTL passed");
     result = 0;
 done:
     Stop();

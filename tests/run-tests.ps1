@@ -63,7 +63,7 @@ try {
 if ($StoreWindow) {
     $windowBin = Join-Path $fixtures 'window-bin'
     $coverageProfilePath = if ($Coverage) { Join-Path $fixtures 'store-%m-%p.profraw' }
-    & (Join-Path $root 'build.ps1') -CoverageProfile $coverageProfilePath -Arch x64 -Store -Werror -Define @('LOCKLIGHTS_WINDOW_TEST', 'LOCKLIGHTS_TEST_TEXT_SCALE=200') -OutputDirectory $windowBin
+    & (Join-Path $root 'build.ps1') -CoverageProfile $coverageProfilePath -Arch x64 -Store -Werror -Define @('LOCKLIGHTS_WINDOW_TEST', 'LOCKLIGHTS_FEEDBACK_TEST', 'LOCKLIGHTS_TEST_TEXT_SCALE=200') -OutputDirectory $windowBin
     $windowTest = Join-Path $fixtures 'test_store_window.exe'
     & $cc -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 `
           -I (Join-Path $root 'src') (Join-Path $PSScriptRoot 'test_store_window.c') `

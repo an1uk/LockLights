@@ -67,6 +67,10 @@ By contributing you agree that your contribution is licensed under the
   without the Windows UI. UI changes should be described in the pull request
   with screenshots in light and dark mode.
 
+### Checking spoken changes with a screen reader
+
+With Narrator or NVDA running, open Settings and use Tab to reach the speech controls. Each checkbox should announce its lock name and checked state. Enable Caps and Num, apply, and return to a text editor. Toggle Caps twice quickly, then toggle Num. Listen for the final states and check that typing focus stays in the editor. Toggle an unselected lock, then clear both speech selections and repeat. If the reader echoes lock keys itself, compare its output with LockLights speech turned off. Repeat with the other reader.
+
 ### Translations
 
 Each language is one file in [src/lang](src/lang). Copy
