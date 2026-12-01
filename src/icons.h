@@ -14,6 +14,7 @@ enum {
     OFF_FLAT,     /* solid square in the off colour                     */
     OFF_UNLIT,    /* dim, recessed LED with a faint glassy reflection    */
     OFF_OUTLINE,  /* hollow square and label, transparent inside        */
+    OFF_STRUCK,   /* flat square with a line struck through the label   */
     OFF_COUNT
 };
 

@@ -14,7 +14,7 @@
  *   - the text coverage blended on top.
  * An icon is one cell (a single indicator) or several (combined icon). */
 
-enum { KIND_FLAT, KIND_LIT, KIND_GLOW, KIND_UNLIT, KIND_OUTLINE };
+enum { KIND_FLAT, KIND_LIT, KIND_GLOW, KIND_UNLIT, KIND_OUTLINE, KIND_STRUCK };
 
 typedef struct { int l, t, r, b; } Box; /* r/b exclusive; empty if r <= l */
 typedef struct { float r, g, b; } Rgb;  /* 0..255 */
@@ -252,6 +252,17 @@ static void PaintCell(DWORD *dst, int stride, int x0, int y0, int cw, int ch,
         break;
     }
 
+    /* Struck: a slash from corner to corner, like a muted-microphone icon,
+     * with a thin gap in the background colour either side so it stays
+     * distinct from the label. (A horizontal strike merges into letters
+     * at tray sizes: it turns "1" into a cross.) */
+    float sHalf = 0, sGap = 0, sLen = 1;
+    if (kind == KIND_STRUCK) {
+        sHalf = max(0.7f, m / 18.0f);
+        sGap  = max(0.8f, m / 20.0f);
+        sLen  = sqrtf((float)cw * cw + (float)ch * ch);
+    }
+
     for (int y = 0; y < ch; y++) {
         for (int x = 0; x < cw; x++) {
             const float fx = x + 0.5f, fy = y + 0.5f;
@@ -294,6 +305,13 @@ static void PaintCell(DWORD *dst, int stride, int x0, int y0, int cw, int ch,
                     else
                         c = MixRgb(c, text, t);
                 }
+            }
+
+            if (kind == KIND_STRUCK) {   /* bottom-left to top-right */
+                float dist = fabsf(fx * ch + fy * cw - (float)cw * ch) / sLen;
+                float gap  = Clamp01(sHalf + sGap + 0.5f - dist);
+                float line = Clamp01(sHalf + 0.5f - dist);
+                c = MixRgb(MixRgb(c, fill, gap), text, line);
             }
 
             /* Glow spills softly into the rounded corners, the only space
@@ -341,7 +359,8 @@ static int OffKind(const IconLook *lk)
 {
     if (lk->highContrast) return KIND_OUTLINE;
     return lk->offStyle == OFF_UNLIT ? KIND_UNLIT
-         : lk->offStyle == OFF_OUTLINE ? KIND_OUTLINE : KIND_FLAT;
+         : lk->offStyle == OFF_OUTLINE ? KIND_OUTLINE
+         : lk->offStyle == OFF_STRUCK ? KIND_STRUCK : KIND_FLAT;
 }
 
 /* Smallest positive of a and b (0 if neither). */

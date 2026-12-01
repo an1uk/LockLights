@@ -57,6 +57,8 @@
 #define IDC_POPUPPOS     1130
 #define IDC_LBL_POPUPPOS 1131
 #define IDC_TASKBARBAND  1132
+#define IDC_BANDON       1133
+#define IDC_LBL_BANDON   1134
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -156,3 +158,10 @@
 #define IDS_POS_CENTRE      340
 #define IDS_POS_TWOTHIRDS   341   /* "Two thirds down" */
 #define IDS_CHK_BAND        342   /* taskbar band (experimental) */
+#define IDS_LBL_BANDON      343   /* "Show on:" */
+#define IDS_BANDON_MAIN     344   /* "Main taskbar" */
+#define IDS_BANDON_ALL      345   /* "All taskbars" */
+#define IDS_BANDON_DISPLAY  346   /* "Display %d": a monitor with no name */
+#define IDS_BANDON_GONE     347   /* "%s (not connected)" */
+#define IDS_BANDON_BUILTIN  348   /* "Built-in display": a laptop's own screen */
+#define IDS_TIP_KEEP        349   /* tooltip on the Keep column */

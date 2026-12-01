@@ -45,11 +45,14 @@ hardware-only and invisible to Windows).
   white-on-black for coverage (GDI ignores alpha), then composited with an
   anti-aliased rounded square. The font size is fitted against a capital
   "H", so a lowercase "a" stays visibly lowercase.
-- **Off looks** (Unlit, the default / Outline / Flat) make "off" clearly
-  unlit. Unlit is a dim, recessed lens with a low-contrast label. Outline
-  is a ring plus label on a transparent background (the Windows idiom for
-  inactive). Both derive their shades from the off colour and the taskbar
-  theme.
+- **Off looks** (Unlit, the default / Outline / Flat / Struck through)
+  make "off" clearly unlit. Unlit is a dim, recessed lens with a
+  low-contrast label. Outline is a ring plus label on a transparent
+  background (the Windows idiom for inactive). Both derive their shades
+  from the off colour and the taskbar theme. Struck through is the flat
+  square with a corner-to-corner slash and a thin gap either side; a
+  horizontal strike was tried first but merges into letters at tray sizes
+  (it turns "1" into a cross).
 - **Taskbar colour** decides the shading. It comes from
   `SystemUsesLightTheme` (the taskbar and Start menu setting, not
   `AppsUseLightTheme`), defaulting to dark if absent. If "Show accent
@@ -192,29 +195,57 @@ hardware-only and invisible to Windows).
 - **Single instance** via a named mutex. A second launch opens Settings in
   the running instance.
 - **Taskbar band** (`band.c`, experimental, off by default): indicators
-  with words drawn on the taskbar left of the notification area.
-  - Windows 11 dropped toolbars/deskbands, so the band is a layered
-    (`UpdateLayeredWindow`, per-pixel alpha) child window of Explorer's
-    `Shell_TrayWnd`, placed from the legacy `TrayNotifyWnd`, which Windows
-    keeps sized to the notification area. Unsupported but widely used; if
-    it fails, the band hides and the tray indicators come back.
+  with words drawn on the taskbar beside the notification area, on the
+  main taskbar, all taskbars, or one chosen screen's.
+  - Windows 11 dropped toolbars/deskbands, so each band is a layered
+    (`UpdateLayeredWindow`, per-pixel alpha) child window of one of
+    Explorer's taskbar windows (`Shell_TrayWnd`, `Shell_SecondaryTrayWnd`).
+    Unsupported but widely used; if it fails, the band hides and the tray
+    indicators come back.
+  - Where it goes: beside an anchor (the notification area, or a secondary
+    taskbar's clock), on the side facing the middle of the taskbar, so a
+    right-to-left (mirrored) taskbar works too; it never covers app
+    buttons. The anchor and buttons come from windows where they exist
+    (the main taskbar's legacy `TrayNotifyWnd` and `MSTaskSwWClass`;
+    Windows 10's `ClockButton` and `MSTaskListWClass`), otherwise from UI
+    Automation: Windows 11's XAML taskbars have no inner windows but report
+    tray items (AutomationId `SystemTrayIcon` / `NotifyItemIcon`, class
+    `SystemTray.*`) and buttons with their screen rectangles. Those are
+    language-neutral IDs, never displayed names. With no clock at all, the
+    far end of the taskbar is used.
+  - UI Automation runs on a short-lived worker thread (MTA, one cached
+    `FindAll` round trip per taskbar), so neither LockLights nor Explorer
+    can stall on it; memory is trimmed afterwards. (Windows keeps
+    UIAutomationCore loaded once used, so it costs some address space but
+    little working set; with the main taskbar only it is never loaded.)
+    It runs only when a taskbar changes: Explorer window events, plus the
+    shell hook (`HSHELL_WINDOWCREATED` etc.), since buttons come and go on
+    XAML taskbars without any window moving.
+  - Which screen: Settings stores the monitor's device path (display
+    configuration API) and model name; the path is matched first, then a
+    model name only one connected monitor has. If that screen isn't
+    connected or has no taskbar, the band falls back to the main taskbar
+    and Settings shows the choice as "(not connected)" so it isn't lost.
+    Laptop panels, which often have no name, show as "Built-in display".
   - The image is composed by hand: each indicator via the icon renderer
     (`Icon_PaintIndicator`), text drawn white-on-black and used as
-    coverage (the second line in grey, so dimmer), then premultiplied.
-    Alpha is at least 1 everywhere so clicks between letters land on it.
-  - Sizes come from the taskbar's DPI and height: two lines from 40 units
+    coverage (the second line in grey, so dimmer), a soft rounded hover
+    highlight under the pointer, then premultiplied. Alpha is at least 1
+    everywhere so clicks between letters land on it.
+  - Sizes come from each taskbar's DPI and height: two lines from 40 units
     tall (`LOCKLIGHTS_BAND_TWO_LINE_DIP`), else one line, else icons only,
-    else hidden, so it never covers the app buttons (`MSTaskSwWClass`).
-    Text widths use the wider of On/Off so nothing moves on a toggle.
-  - It re-places itself on `EVENT_OBJECT_LOCATIONCHANGE` from Explorer's
-    process only (coalesced by a 60 ms timer), on lock and setting
-    changes, and after Explorer restarts (TaskbarCreated). No window or
-    hook exists while the option is off.
-  - While it shows, the tray holds one plain app icon (id 101) for
-    Settings and the menu; `App_BandShown` swaps the icons whenever the
-    band appears or hides.
+    else hidden. Text widths use the wider of On/Off so nothing moves on a
+    toggle.
+  - It re-places itself on Explorer's own window events (location, show,
+    hide, destroy; coalesced by a 60 ms timer), on lock and setting
+    changes, display changes, and after Explorer restarts (TaskbarCreated).
+    No window, hook or thread exists while the option is off.
+  - While any band shows, the tray holds one plain app icon (id 101) for
+    Settings and the menu; `App_BandShown` swaps the icons whenever bands
+    appear or hide.
   - Measured on Windows 11 at 125%: LockLights' private working set stays
-    about 76 KB with the band on.
+    about 76 KB with the band on the main taskbar; with bands on three
+    taskbars (two via UI Automation) the working set is about 300 KB.
 - **Command Palette Dock add-on** (`dock/`, optional): a PowerToys
   Command Palette extension (C#, from Microsoft's extension template,
   Native AOT in releases) that provides one Dock band via

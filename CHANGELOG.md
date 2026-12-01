@@ -5,6 +5,18 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- **Taskbar indicators on more screens**: a new **Show on** setting puts
+  them on the main taskbar, all taskbars, or one chosen screen's taskbar.
+  They find each taskbar's clock with Windows' accessibility interface, so
+  they also work with right-to-left layouts, a hidden clock and different
+  scaling per screen. If the chosen screen is disconnected, they use the
+  main taskbar until it's back.
+- Taskbar indicators highlight softly under the mouse pointer.
+- **Struck through**: a new off look with a slash across the icon.
+- Settings: hovering over **Keep** explains what it does.
+
 ## 1.5.2
 
 - **Indicators on the taskbar (experimental, off by default)**: wide "Caps

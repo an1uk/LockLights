@@ -2,6 +2,7 @@
 #include <windows.h>
 #include "locks.h"
 #include "icons.h"
+#include "monitors.h"
 
 #define LABEL_MAX 5 /* up to 4 characters + terminator */
 
@@ -10,6 +11,9 @@ enum { POS_TOP, POS_THIRD, POS_CENTRE, POS_TWOTHIRDS, POS_BOTTOM, POS_COUNT };
 
 /* Hold a lock in one state (LockCfg.keep). */
 enum { KEEP_ANY, KEEP_ON, KEEP_OFF, KEEP_COUNT };
+
+/* Which taskbars show the taskbar indicators (Settings.bandOn). */
+enum { BANDON_MAIN, BANDON_ALL, BANDON_MONITOR, BANDON_COUNT };
 
 typedef struct {
     BOOL     show;
@@ -32,6 +36,9 @@ typedef struct {
     int      popupPos;    /* POS_*: where the pop-up appears            */
     BOOL     combine;     /* all indicators in one tray icon            */
     BOOL     taskbarBand; /* experimental: indicators on the taskbar    */
+    int      bandOn;      /* BANDON_*: on which taskbars                */
+    wchar_t  bandMonitor[MON_PATH_MAX];     /* BANDON_MONITOR: which one */
+    wchar_t  bandMonitorName[MON_NAME_MAX]; /* its model name           */
     BOOL     updateCheck; /* check for a new version (weekly at most)   */
     wchar_t  lang[12];    /* UI language code, or "auto"                */
     LockCfg  lock[LOCK_COUNT];
@@ -46,6 +53,7 @@ extern const wchar_t *const STYLE_NAMES[STYLE_COUNT];
 extern const wchar_t *const OFF_NAMES[OFF_COUNT];
 extern const wchar_t *const KEEP_NAMES[KEEP_COUNT];
 extern const wchar_t *const POS_NAMES[POS_COUNT];
+extern const wchar_t *const BANDON_NAMES[BANDON_COUNT];
 
 /* The "on" colour lock i is drawn with. */
 COLORREF Settings_LockColor(const Settings *s, int i);

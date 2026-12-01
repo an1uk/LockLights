@@ -614,7 +614,7 @@ static void CALLBACK ForegroundChanged(HWINEVENTHOOK hook, DWORD event, HWND hwn
 /* Create, update or remove the taskbar band to match the settings. */
 static void SyncBand(void)
 {
-    if (g_settings.taskbarBand) Band_Update(g_state);
+    if (g_settings.taskbarBand) Band_Sync(g_state);
     else                        Band_Destroy();
 }
 
@@ -826,6 +826,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             TrayUpdateAll();
             SyncBand();
             App_Trim();
+        } else if (msg == WM_DISPLAYCHANGE && g_settings.taskbarBand) {
+            SyncBand();   /* screens added, removed or rearranged */
         }
         break;
 

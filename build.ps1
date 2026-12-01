@@ -60,10 +60,12 @@ else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections',
 
 $sources = Get-ChildItem $src -Filter *.c | ForEach-Object FullName
 $libs    = '-luser32', '-lgdi32', '-lshell32', '-lcomdlg32', '-ladvapi32', '-lwtsapi32',
-           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt'
+           '-luxtheme', '-ldwmapi', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32'
 # DLLs needed only now and then (update checks, the colour picker, the
-# Settings window's theming) load on first use instead of at start-up.
-$libs   += 'winhttp.dll', 'bcrypt.dll', 'comdlg32.dll', 'dwmapi.dll', 'uxtheme.dll' |
+# Settings window's theming, COM for finding secondary taskbars' clocks)
+# load on first use instead of at start-up.
+$libs   += 'winhttp.dll', 'bcrypt.dll', 'comdlg32.dll', 'dwmapi.dll', 'uxtheme.dll',
+            'ole32.dll', 'oleaut32.dll' |
             ForEach-Object { "-Wl,-Xlink=-delayload:$_" }
 $exe     = Join-Path $out 'LockLights.exe'
 

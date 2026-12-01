@@ -7,6 +7,7 @@
 #include <commdlg.h>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <uxtheme.h>
 #include <strsafe.h>
 #include "app.h"
 #include "icons.h"
@@ -213,11 +214,46 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_LBL_ONSTYLE, IDS_LBL_ONSTYLE }, { IDC_LBL_OFFSTYLE, IDS_LBL_OFFSTYLE },
     { IDC_CLICKTOGGLE, IDS_CHK_CLICK }, { IDC_POPUP, IDS_CHK_POPUP },
     { IDC_LBL_POPUPPOS, IDS_LBL_POPUPPOS }, { IDC_COMBINE, IDS_CHK_COMBINE },
-    { IDC_TASKBARBAND, IDS_CHK_BAND },   { IDC_AUTOSTART, IDS_CHK_STARTUP },
+    { IDC_TASKBARBAND, IDS_CHK_BAND },   { IDC_LBL_BANDON, IDS_LBL_BANDON },
+    { IDC_AUTOSTART, IDS_CHK_STARTUP },
     { IDC_UPDATES, IDS_CHK_UPDATES },   { IDC_LBL_LANGUAGE, IDS_LBL_LANGUAGE },
     { IDC_RESET, IDS_BTN_RESET }, { IDOK, IDS_BTN_OK },
     { IDCANCEL, IDS_BTN_CANCEL }, { IDC_APPLY, IDS_BTN_APPLY },
 };
+
+/* Tooltip explaining the Keep column, on its header and its boxes. */
+static HWND g_tip;
+
+static void SetKeepTip(HWND d)
+{
+    BOOL fresh = FALSE;
+    if (!g_tip) {
+        fresh = TRUE;
+        g_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                                CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+                                d, NULL, g_hInst, NULL);
+        if (!g_tip) return;
+        SendMessageW(g_tip, TTM_SETMAXTIPWIDTH, 0, MulDiv(320, (int)GetDpiForWindow(d), 96));
+        SendMessageW(g_tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
+    }
+    if (Theme_IsDark()) SetWindowTheme(g_tip, L"DarkMode_Explorer", NULL);
+    else                SetWindowTheme(g_tip, NULL, NULL);
+    int ids[1 + LOCK_COUNT];
+    ids[0] = IDC_LBL_KEEP;
+    for (int i = 0; i < LOCK_COUNT; i++) ids[1 + i] = IDC_KEEP_BASE + i;
+    for (int k = 0; k < 1 + LOCK_COUNT; k++) {
+        TTTOOLINFOW ti;
+        ZeroMemory(&ti, sizeof ti);
+        ti.cbSize = sizeof ti;
+        ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS | (Lang_IsRtl() ? TTF_RTLREADING : 0);
+        ti.hwnd = d;
+        ti.uId = (UINT_PTR)GetDlgItem(d, ids[k]);
+        ti.lpszText = (LPWSTR)App_Str(IDS_TIP_KEEP);
+        if (!ti.uId) continue;
+        /* Add once; afterwards just change the text (language switch). */
+        SendMessageW(g_tip, fresh ? TTM_ADDTOOLW : TTM_UPDATETIPTEXTW, 0, (LPARAM)&ti);
+    }
+}
 
 static void SetSettingsText(HWND d)
 {
@@ -226,6 +262,7 @@ static void SetSettingsText(HWND d)
         SetDlgItemTextW(d, SETTINGS_TEXT[k].ctl, App_Str(SETTINGS_TEXT[k].str));
     SetLinkText(d, IDC_TOGGLEKEYS, NULL, App_Str(IDS_LINK_TOGGLEKEYS));
     SetLinkText(d, IDC_ABOUT, NULL, App_Str(IDS_LINK_ABOUT));
+    SetKeepTip(d);
 }
 
 static void FillCombo(HWND combo, UINT firstStr, int count, int sel)
@@ -243,6 +280,79 @@ static void EnablePopupPos(HWND d, BOOL on)
     EnableWindow(GetDlgItem(d, IDC_LBL_POPUPPOS), on);
 }
 
+/* "Show on" for the taskbar indicators: item data is BANDON_MAIN,
+ * BANDON_ALL, BANDON_MONITOR + index into g_mons, or BANDON_GONE for a
+ * saved monitor that isn't connected now (kept so it isn't lost). */
+#define BANDON_GONE (-1)
+static MonInfo g_mons[MON_MAX];
+static int     g_nMons;
+
+static void EnableBandOn(HWND d, BOOL on)
+{
+    EnableWindow(GetDlgItem(d, IDC_BANDON), on);
+    EnableWindow(GetDlgItem(d, IDC_LBL_BANDON), on);
+}
+
+static void AddBandItem(HWND combo, const wchar_t *text, int data, BOOL select)
+{
+    LRESULT k = SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)text);
+    if (k < 0) return;
+    SendMessageW(combo, CB_SETITEMDATA, (WPARAM)k, (LPARAM)data);
+    if (select) SendMessageW(combo, CB_SETCURSEL, (WPARAM)k, 0);
+}
+
+static void FillBandOn(HWND d, const Settings *s)
+{
+    HWND c = GetDlgItem(d, IDC_BANDON);
+    SendMessageW(c, CB_RESETCONTENT, 0, 0);
+    g_nMons = Mon_List(g_mons, MON_MAX);
+    int saved = s->bandOn == BANDON_MONITOR
+              ? Mon_Find(g_mons, g_nMons, s->bandMonitor, s->bandMonitorName) : -1;
+    AddBandItem(c, App_Str(IDS_BANDON_MAIN), BANDON_MAIN, s->bandOn == BANDON_MAIN);
+    AddBandItem(c, App_Str(IDS_BANDON_ALL),  BANDON_ALL,  s->bandOn == BANDON_ALL);
+    /* Monitors left to right, by model name; "Display n" if it has none,
+     * and a number after the name when two are the same model. */
+    for (int k = 0; k < g_nMons; k++) {
+        wchar_t text[MON_NAME_MAX + 16];
+        BOOL twin = FALSE;
+        for (int j = 0; j < g_nMons; j++)
+            if (j != k && g_mons[k].name[0] && lstrcmpW(g_mons[j].name, g_mons[k].name) == 0) twin = TRUE;
+        if (!g_mons[k].name[0] && g_mons[k].builtIn)
+            StringCchCopyW(text, ARRAYSIZE(text), App_Str(IDS_BANDON_BUILTIN));
+        else if (!g_mons[k].name[0])
+            StringCchPrintfW(text, ARRAYSIZE(text), App_Str(IDS_BANDON_DISPLAY), k + 1);
+        else if (twin)
+            StringCchPrintfW(text, ARRAYSIZE(text), L"%s (%d)", g_mons[k].name, k + 1);
+        else
+            StringCchCopyW(text, ARRAYSIZE(text), g_mons[k].name);
+        AddBandItem(c, text, BANDON_MONITOR + k, k == saved);
+    }
+    if (s->bandOn == BANDON_MONITOR && saved < 0) {
+        wchar_t text[MON_NAME_MAX + 48];
+        StringCchPrintfW(text, ARRAYSIZE(text), App_Str(IDS_BANDON_GONE),
+                         s->bandMonitorName[0] ? s->bandMonitorName : App_Str(IDS_BANDON_BUILTIN));
+        AddBandItem(c, text, BANDON_GONE, TRUE);
+    }
+    if (SendMessageW(c, CB_GETCURSEL, 0, 0) < 0) SendMessageW(c, CB_SETCURSEL, 0, 0);
+    EnableBandOn(d, s->taskbarBand);
+}
+
+static void ReadBandOn(HWND d)
+{
+    HWND c = GetDlgItem(d, IDC_BANDON);
+    LRESULT sel = SendMessageW(c, CB_GETCURSEL, 0, 0);
+    if (sel < 0) return;
+    int data = (int)SendMessageW(c, CB_GETITEMDATA, (WPARAM)sel, 0);
+    if (data == BANDON_GONE) return;              /* unchanged */
+    if (data >= BANDON_MONITOR && data - BANDON_MONITOR < g_nMons) {
+        const MonInfo *m = &g_mons[data - BANDON_MONITOR];
+        g_edit.bandOn = BANDON_MONITOR;
+        StringCchCopyW(g_edit.bandMonitor, MON_PATH_MAX, m->path);
+        StringCchCopyW(g_edit.bandMonitorName, MON_NAME_MAX, m->name);
+    } else if (data == BANDON_MAIN || data == BANDON_ALL) {
+        g_edit.bandOn = data;
+    }
+}
 static void LoadControls(HWND d, const Settings *s, BOOL autostart)
 {
     g_loading = TRUE;
@@ -290,6 +400,7 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     EnablePopupPos(d, s->popup);
     Check(d, IDC_COMBINE,     s->combine);
     Check(d, IDC_TASKBARBAND, s->taskbarBand);
+    FillBandOn(d, s);
     Check(d, IDC_UPDATES,     s->updateCheck);
     Check(d, IDC_AUTOSTART,   autostart);
     g_loading = FALSE;
@@ -320,6 +431,7 @@ static void ReadControls(HWND d)
     if (sel >= 0 && sel < POS_COUNT) g_edit.popupPos = (int)sel;
     g_edit.combine     = Checked(d, IDC_COMBINE);
     g_edit.taskbarBand = Checked(d, IDC_TASKBARBAND);
+    ReadBandOn(d);
     g_edit.updateCheck = Checked(d, IDC_UPDATES);
     sel = SendDlgItemMessageW(d, IDC_LANGUAGE, CB_GETCURSEL, 0, 0);
     StringCchCopyW(g_edit.lang, ARRAYSIZE(g_edit.lang),
@@ -602,6 +714,7 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
     switch (msg) {
     case WM_INITDIALOG: {
         g_dlg  = d;
+        g_tip  = NULL;   /* the last window's went with it */
         g_edit = g_settings;
         HICON big = (HICON)LoadImageW(g_hInst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
                                       GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
@@ -686,6 +799,9 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_PRESETS:    ShowPresets(d); return TRUE;
         case IDC_POPUP:
             if (code == BN_CLICKED) EnablePopupPos(d, Checked(d, IDC_POPUP));
+            return TRUE;
+        case IDC_TASKBARBAND:
+            if (code == BN_CLICKED) EnableBandOn(d, Checked(d, IDC_TASKBARBAND));
             return TRUE;
         case IDC_RESET:
             Settings_Defaults(&g_edit);

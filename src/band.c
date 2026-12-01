@@ -1,33 +1,55 @@
-/* Experimental: lock indicators drawn on the taskbar itself, just left of
- * the notification area, with room for words ("Caps Lock / On").
+/* Experimental: lock indicators drawn on the taskbar itself, beside the
+ * notification area, with room for words ("Caps / On").
  *
  * Windows 11 has no supported way to add to the taskbar (Windows 10's
  * toolbars/deskbands are gone), so this uses the technique other tools
- * use: a layered child window of Explorer's taskbar window (Shell_TrayWnd),
- * placed using the legacy TrayNotifyWnd, which Windows still keeps sized
- * to the notification area. If a Windows update changes that, the band
- * simply doesn't show; the tray icons are unaffected.
+ * use: a layered child window of each of Explorer's taskbar windows
+ * (Shell_TrayWnd, and Shell_SecondaryTrayWnd on other screens). If a
+ * Windows update stops this working, the band simply doesn't show and the
+ * tray icons come back.
  *
- * Costs nothing while off: no window, no hook. While on, it redraws only
- * when a lock, a setting or the taskbar's layout changes.
+ * Where the band goes: beside the notification area (or a secondary
+ * taskbar's clock), on the side facing the app buttons, so it also works
+ * with right-to-left taskbars. Found in this order:
+ *   1. a window: the main taskbar's legacy TrayNotifyWnd, or Windows 10's
+ *      ClockButton on secondary taskbars (cheap, read on every layout);
+ *   2. UI Automation, the accessibility interface screen readers use:
+ *      Windows 11's taskbar is drawn with XAML and has no windows inside,
+ *      but reports its clock and tray icons (AutomationId SystemTrayIcon /
+ *      NotifyItemIcon) and app buttons with their positions. These are
+ *      language-neutral IDs, not displayed names. Queried on a short-lived
+ *      worker thread only when a taskbar changes (never for the main
+ *      taskbar while its TrayNotifyWnd exists).
  *
- * Every size comes from the taskbar's DPI and height, and the band steps
+ * Costs nothing while off: no windows, no hooks. While on, it redraws only
+ * when a lock, a setting or a taskbar's layout changes.
+ *
+ * Every size comes from that taskbar's DPI and height, and each band steps
  * down to fit: two lines, then one line, then icons only, then hidden,
  * rather than overlap the taskbar's app buttons. */
 
+#define COBJMACROS
 #include <windows.h>
+#include <ole2.h>
+#include <uiautomationclient.h>
 #include <string.h>
 #include <strsafe.h>
 #include "app.h"
 #include "band.h"
 #include "icons.h"
 #include "lang.h"
+#include "monitors.h"
 #include "resource.h"
 
 #define BAND_CLASS   L"LockLightsBand"
-#define WM_BAND_LAYOUT (WM_APP + 20)
+#define CTL_CLASS    L"LockLightsBandCtl"
+#define MAX_BANDS    8
+#define WM_BAND_LOCATED (WM_APP + 21)
 #define TIMER_LAYOUT 1
+#define TIMER_LOCATE 2
 #define LAYOUT_DELAY_MS 60
+#define LOCATE_DELAY_MS 300   /* let the taskbar finish animating buttons */
+#define MAX_OBSTACLES 128
 
 enum { MODE_TWO_LINES, MODE_ONE_LINE, MODE_ICONS };
 
@@ -36,17 +58,6 @@ enum { MODE_TWO_LINES, MODE_ONE_LINE, MODE_ICONS };
 #ifndef LOCKLIGHTS_BAND_TWO_LINE_DIP
 #define LOCKLIGHTS_BAND_TWO_LINE_DIP 40
 #endif
-
-static HWND          g_band;      /* our window (child of the taskbar)   */
-static HWND          g_tray;      /* Shell_TrayWnd                        */
-static HWINEVENTHOOK g_hook;
-static DWORD         g_hookPid;
-static BOOL          g_state[LOCK_COUNT];
-static BOOL          g_shown;
-static struct { int lock, x0, x1; } g_hit[LOCK_COUNT];
-static int           g_hitCount;
-
-/* ---- measuring and drawing -------------------------------------------- */
 
 typedef struct {
     int  dpi, h;               /* taskbar DPI and height (pixels)       */
@@ -57,6 +68,39 @@ typedef struct {
     int  textW[LOCK_COUNT];    /* text column width per lock            */
     int  width;
 } Layout;
+
+/* Where a band may go on its taskbar, in screen pixels. */
+typedef struct {
+    BOOL ok;
+    RECT anchor;       /* notification area or clock (may be zero-width)  */
+    int  stopL, stopR; /* nearest app-button edges left/right of anchor  */
+} Geo;
+
+typedef struct {
+    HWND wnd, host;    /* our window; the taskbar window it sits in     */
+    BOOL viaUia;       /* placed using UI Automation (cached in geo)    */
+    BOOL located;      /* geo is valid                                  */
+    Geo  geo;
+    BOOL shown;
+    Layout lay;        /* as last drawn, for hover redraws          */
+    int  w, h;
+    int  hover;        /* index into hit[] under the mouse, or -1   */
+    struct { int lock, x0, x1; } hit[LOCK_COUNT];
+    int  hitCount;
+} Band;
+
+static Band          g_band[MAX_BANDS];
+static HWND          g_ctl;        /* hidden window: timers, shell hook  */
+static HWINEVENTHOOK g_hookMove, g_hookShow;
+static DWORD         g_hookPid;
+static UINT          g_msgShellHook;
+static BOOL          g_state[LOCK_COUNT];
+static BOOL          g_shown;      /* any band on screen                 */
+static HMONITOR      g_target;     /* BANDON_MONITOR: its monitor now    */
+static BOOL          g_busy, g_pending;
+static LONG          g_gen;        /* bumped on Band_Destroy             */
+
+/* ---- measuring and drawing -------------------------------------------- */
 
 static int Scale(int dip, int dpi) { return MulDiv(dip, dpi, 96); }
 
@@ -85,7 +129,7 @@ static void LineText(wchar_t *buf, size_t cch, int i, BOOL on)
 static int Measure(Layout *L, HDC dc, int mode)
 {
     L->mode   = mode;
-    L->icon   = App_TrayIconSize();
+    L->icon   = GetSystemMetricsForDpi(SM_CXSMICON, (UINT)L->dpi);
     L->gapIn  = Scale(6, L->dpi);
     L->gapOut = Scale(mode == MODE_ICONS ? 6 : 14, L->dpi);
     L->fontPx = Scale(12, L->dpi);
@@ -111,8 +155,8 @@ static int Measure(Layout *L, HDC dc, int mode)
     return L->width = w;
 }
 
-/* Render the band into a premultiplied ARGB bitmap and show it. */
-static void Paint(const Layout *L, int w, int h)
+/* Render band b into a premultiplied ARGB bitmap and show it. */
+static void Paint(Band *b, const Layout *L, int w, int h)
 {
     HDC screen = GetDC(NULL);
     HDC dc = CreateCompatibleDC(screen);
@@ -146,7 +190,7 @@ static void Paint(const Layout *L, int w, int h)
                 : dark ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x1A, 0x1A, 0x1A);
 
     int x = Scale(4, L->dpi);
-    g_hitCount = 0;
+    b->hitCount = 0;
     for (int k = 0; k < L->n; k++) {
         int i = L->lock[k];
         if (k) x += L->gapOut;
@@ -177,41 +221,68 @@ static void Paint(const Layout *L, int w, int h)
             }
             x += L->textW[k];
         }
-        g_hit[g_hitCount].lock = i;
-        g_hit[g_hitCount].x0 = x0 - L->gapOut / 2;
-        g_hit[g_hitCount].x1 = x + L->gapOut / 2;
-        g_hitCount++;
+        b->hit[b->hitCount].lock = i;
+        b->hit[b->hitCount].x0 = x0 - L->gapOut / 2;
+        b->hit[b->hitCount].x1 = x + L->gapOut / 2;
+        b->hitCount++;
     }
     GdiFlush();
     SelectObject(dc, of);
     DeleteObject(f);
 
-    /* Compose text over the icons, then premultiply for the layered window.
-     * Alpha is at least 1 everywhere, so clicks between the letters still
-     * reach the band instead of falling through to the taskbar. */
+    /* Hover: a soft rounded highlight behind the lock under the mouse,
+     * like the taskbar's own buttons (light on dark, dark on light). */
+    int hx0 = 0, hx1 = 0, hy0 = 0, hy1 = 0, rad = Scale(4, L->dpi);
+    unsigned hc = dark ? 255 : 0, ha = App_HighContrast() ? 0 : dark ? 0x1C : 0x14;
+    if (b->hover >= 0 && b->hover < b->hitCount && ha) {
+        hx0 = max(0, b->hit[b->hover].x0 + Scale(2, L->dpi));
+        hx1 = min(w, b->hit[b->hover].x1 - Scale(2, L->dpi));
+        hy0 = Scale(3, L->dpi);
+        hy1 = h - Scale(3, L->dpi);
+    }
+
+    /* Compose text over the icons, the two over the hover highlight, then
+     * premultiply for the layered window. Alpha is at least 1 everywhere,
+     * so clicks between the letters still reach the band instead of
+     * falling through to the taskbar. */
     const unsigned fr = GetRValue(fg), fgc = GetGValue(fg), fb = GetBValue(fg);
     for (size_t p = 0; p < (size_t)w * h; p++) {
         unsigned t = ink[p] & 0xFF;            /* grey text: coverage */
         DWORD v = px[p];
-        unsigned a = v >> 24, r = (v >> 16) & 0xFF, g = (v >> 8) & 0xFF, b = v & 0xFF;
+        unsigned a = v >> 24, r = (v >> 16) & 0xFF, g = (v >> 8) & 0xFF, bl = v & 0xFF;
         if (t) {   /* text over whatever is below (icons don't overlap text) */
             unsigned na = t + a * (255 - t) / 255;
             if (na) {
-                r = (fr * t + r * a * (255 - t) / 255) / na;
-                g = (fgc * t + g * a * (255 - t) / 255) / na;
-                b = (fb * t + b * a * (255 - t) / 255) / na;
+                r  = (fr * t + r * a * (255 - t) / 255) / na;
+                g  = (fgc * t + g * a * (255 - t) / 255) / na;
+                bl = (fb * t + bl * a * (255 - t) / 255) / na;
             }
             a = na;
         }
+        int px_ = (int)(p % (size_t)w), py_ = (int)(p / (size_t)w);
+        if (px_ >= hx0 && px_ < hx1 && py_ >= hy0 && py_ < hy1) {
+            /* Rounded corners: distance from the inner rectangle. */
+            int dx = max(max(hx0 + rad - px_, px_ - (hx1 - 1 - rad)), 0);
+            int dy = max(max(hy0 + rad - py_, py_ - (hy1 - 1 - rad)), 0);
+            unsigned cov = dx * dx + dy * dy <= rad * rad ? 255 : 0;
+            unsigned bga = ha * cov / 255;
+            if (bga) {   /* src (icon/text) over the highlight */
+                unsigned na = a + bga * (255 - a) / 255;
+                r  = (r * a + hc * bga * (255 - a) / 255) / na;
+                g  = (g * a + hc * bga * (255 - a) / 255) / na;
+                bl = (bl * a + hc * bga * (255 - a) / 255) / na;
+                a = na;
+            }
+        }
         if (a == 0) a = 1;
-        px[p] = (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
+        px[p] = (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (bl * a / 255);
     }
 
     SelectObject(dc, bmp);
     SIZE sz = { w, h };
     POINT src = { 0, 0 };
     BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-    UpdateLayeredWindow(g_band, NULL, NULL, &sz, dc, &src, 0, &bf, ULW_ALPHA);
+    UpdateLayeredWindow(b->wnd, NULL, NULL, &sz, dc, &src, 0, &bf, ULW_ALPHA);
     SelectObject(dc, oldBmp);
 done:
     if (inkBmp) DeleteObject(inkBmp);
@@ -220,50 +291,245 @@ done:
     ReleaseDC(NULL, screen);
 }
 
+/* ---- finding the notification area ------------------------------------- */
+
+static BOOL Vertical(const RECT *r) { return r->right - r->left <= r->bottom - r->top; }
+
+/* Nearest edges of `obst` on either side of g->anchor (within taskbar tb). */
+static void AddObstacle(Geo *g, const RECT *o)
+{
+    if (o->right <= o->left) return;
+    if (o->right <= g->anchor.left)      g->stopL = max(g->stopL, (int)o->right);
+    else if (o->left >= g->anchor.right) g->stopR = min(g->stopR, (int)o->left);
+}
+
+typedef struct { const wchar_t *cls; HWND found; } FindCtx;
+
+static BOOL CALLBACK FindChild(HWND h, LPARAM lp)
+{
+    FindCtx *c = (FindCtx *)lp;
+    wchar_t cls[64];
+    if (GetClassNameW(h, cls, ARRAYSIZE(cls)) && lstrcmpW(cls, c->cls) == 0 && IsWindowVisible(h)) {
+        c->found = h;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static HWND FindDescendant(HWND parent, const wchar_t *cls)
+{
+    FindCtx c = { cls, NULL };
+    EnumChildWindows(parent, FindChild, (LPARAM)&c);
+    return c.found;
+}
+
+/* Way 1: from windows. TRUE if this taskbar has them. */
+static BOOL LocateFromWindows(HWND host, BOOL isMain, Geo *g)
+{
+    RECT tr, ar, sr;
+    if (!GetWindowRect(host, &tr)) return FALSE;
+    HWND anchor = isMain ? FindWindowExW(host, NULL, L"TrayNotifyWnd", NULL)
+                         : FindDescendant(host, L"ClockButton");      /* Windows 10 */
+    if (!anchor || !IsWindowVisible(anchor) || !GetWindowRect(anchor, &ar) || ar.right <= ar.left)
+        return FALSE;
+    g->anchor = ar;
+    g->stopL = tr.left;
+    g->stopR = tr.right;
+    HWND tasks = NULL;
+    if (isMain) {
+        HWND rebar = FindWindowExW(host, NULL, L"ReBarWindow32", NULL);
+        tasks = rebar ? FindWindowExW(rebar, NULL, L"MSTaskSwWClass", NULL) : NULL;
+    } else {
+        tasks = FindDescendant(host, L"MSTaskListWClass");
+    }
+    if (tasks && IsWindowVisible(tasks) && GetWindowRect(tasks, &sr)) AddObstacle(g, &sr);
+    g->ok = TRUE;
+    return TRUE;
+}
+
+/* Way 2: UI Automation (on the worker thread). */
+
+/* {ff48dba4-60ef-4201-aa87-54103eef594e}, {30cbe57d-d9d0-452a-ab13-7ac5ac4825ee} */
+static const CLSID kClsidCUIAutomation =
+    { 0xff48dba4, 0x60ef, 0x4201, { 0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e } };
+static const IID kIidIUIAutomation =
+    { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } };
+
+typedef struct { HWND host; Geo geo; } Found;
+typedef struct { HWND ctl; LONG gen; int n; Found f[MAX_BANDS]; } Job;
+
+static BOOL IsTrayItem(BSTR id, BSTR cls)
+{
+    if (id && (lstrcmpW(id, L"SystemTrayIcon") == 0 || lstrcmpW(id, L"NotifyItemIcon") == 0))
+        return TRUE;
+    return cls && wcsncmp(cls, L"SystemTray.", 11) == 0;
+}
+
+static void LocateFromUia(IUIAutomation *uia, Found *f)
+{
+    Geo *g = &f->geo;
+    g->ok = FALSE;
+    RECT tb;
+    if (!GetWindowRect(f->host, &tb) || Vertical(&tb)) return;
+
+    IUIAutomationElement *root = NULL;
+    IUIAutomationCacheRequest *cr = NULL;
+    IUIAutomationCondition *all = NULL;
+    IUIAutomationElementArray *arr = NULL;
+    static RECT obst[MAX_OBSTACLES];
+    int nObst = 0;
+    BOOL haveTray = FALSE;
+    RECT tray = { 0, 0, 0, 0 };
+
+    if (FAILED(IUIAutomation_ElementFromHandle(uia, f->host, &root)) || !root) goto out;
+    if (FAILED(IUIAutomation_CreateCacheRequest(uia, &cr)) || !cr) goto out;
+    IUIAutomationCacheRequest_AddProperty(cr, UIA_AutomationIdPropertyId);
+    IUIAutomationCacheRequest_AddProperty(cr, UIA_ClassNamePropertyId);
+    IUIAutomationCacheRequest_AddProperty(cr, UIA_ControlTypePropertyId);
+    IUIAutomationCacheRequest_AddProperty(cr, UIA_BoundingRectanglePropertyId);
+    if (FAILED(IUIAutomation_CreateTrueCondition(uia, &all)) || !all) goto out;
+    /* One round trip to Explorer for the whole taskbar. */
+    if (FAILED(IUIAutomationElement_FindAllBuildCache(root, TreeScope_Descendants, all, cr, &arr)) || !arr)
+        goto out;
+
+    int len = 0;
+    IUIAutomationElementArray_get_Length(arr, &len);
+    for (int k = 0; k < len; k++) {
+        IUIAutomationElement *e = NULL;
+        if (FAILED(IUIAutomationElementArray_GetElement(arr, k, &e)) || !e) continue;
+        RECT r;
+        BSTR id = NULL, cls = NULL;
+        CONTROLTYPEID ct = 0;
+        if (SUCCEEDED(IUIAutomationElement_get_CachedBoundingRectangle(e, &r)) &&
+            r.right > r.left && r.bottom > tb.top && r.top < tb.bottom &&
+            r.left >= tb.left - 1 && r.right <= tb.right + 1) {
+            IUIAutomationElement_get_CachedAutomationId(e, &id);
+            IUIAutomationElement_get_CachedClassName(e, &cls);
+            IUIAutomationElement_get_CachedControlType(e, &ct);
+            if (IsTrayItem(id, cls)) {
+                if (!haveTray) tray = r; else UnionRect(&tray, &tray, &r);
+                haveTray = TRUE;
+            } else if ((ct == UIA_ButtonControlTypeId || ct == UIA_SplitButtonControlTypeId ||
+                        ct == UIA_EditControlTypeId) &&
+                       r.right - r.left < (tb.right - tb.left) / 2 && nObst < MAX_OBSTACLES) {
+                obst[nObst++] = r;   /* an app button, Start, search... */
+            }
+        }
+        if (id) SysFreeString(id);
+        if (cls) SysFreeString(cls);
+        IUIAutomationElement_Release(e);
+    }
+
+    if (haveTray) {
+        g->anchor = tray;
+    } else {
+        /* No clock or tray (hidden by the user): the far end of the
+         * taskbar, past Windows 11's show-desktop strip. */
+        int dpi = (int)GetDpiForWindow(f->host);
+        int edge = Scale(12, dpi > 0 ? dpi : 96);
+        BOOL rtl = (GetWindowLongW(f->host, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) != 0;
+        g->anchor.left = g->anchor.right = rtl ? tb.left + edge : tb.right - edge;
+        g->anchor.top = tb.top;
+        g->anchor.bottom = tb.bottom;
+    }
+    g->stopL = tb.left;
+    g->stopR = tb.right;
+    for (int k = 0; k < nObst; k++) AddObstacle(g, &obst[k]);
+    g->ok = TRUE;
+out:
+    if (arr) IUIAutomationElementArray_Release(arr);
+    if (all) IUIAutomationCondition_Release(all);
+    if (cr) IUIAutomationCacheRequest_Release(cr);
+    if (root) IUIAutomationElement_Release(root);
+}
+
+static DWORD WINAPI LocateThread(LPVOID p)
+{
+    Job *j = (Job *)p;
+    HRESULT hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    IUIAutomation *uia = NULL;
+    if (SUCCEEDED(hr) &&
+        SUCCEEDED(CoCreateInstance(&kClsidCUIAutomation, NULL, CLSCTX_INPROC_SERVER,
+                                   &kIidIUIAutomation, (void **)&uia)) && uia) {
+        for (int k = 0; k < j->n; k++) LocateFromUia(uia, &j->f[k]);
+        IUIAutomation_Release(uia);
+    }
+    if (SUCCEEDED(hr)) CoUninitialize();
+    if (!PostMessageW(j->ctl, WM_BAND_LOCATED, 0, (LPARAM)j))
+        HeapFree(GetProcessHeap(), 0, j);
+    return 0;
+}
+
+/* Ask the worker to (re)locate every band that needs UI Automation. */
+static void RequestLocate(void)
+{
+    if (!g_ctl) return;
+    if (g_busy) { g_pending = TRUE; return; }
+    Job *j = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof *j);
+    if (!j) return;
+    j->ctl = g_ctl;
+    j->gen = g_gen;
+    for (int k = 0; k < MAX_BANDS; k++)
+        if (g_band[k].wnd && g_band[k].viaUia) j->f[j->n++].host = g_band[k].host;
+    if (!j->n) { HeapFree(GetProcessHeap(), 0, j); return; }
+    HANDLE t = CreateThread(NULL, 64 * 1024, LocateThread, j, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    if (!t) { HeapFree(GetProcessHeap(), 0, j); return; }
+    CloseHandle(t);
+    g_busy = TRUE;
+}
+
 /* ---- placement ---------------------------------------------------------- */
 
-static void SetShown(BOOL shown)
+static void UpdateShown(void)
 {
-    if (shown == g_shown) return;
-    g_shown = shown;
-    App_BandShown(shown);
+    BOOL any = FALSE;
+    for (int k = 0; k < MAX_BANDS; k++) any |= g_band[k].wnd && g_band[k].shown;
+    if (any == g_shown) return;
+    g_shown = any;
+    App_BandShown(any);
 }
 
-static void Hide(void)
+static void HideBand(Band *b)
 {
-    if (g_band) ShowWindow(g_band, SW_HIDE);
-    SetShown(FALSE);
+    if (b->wnd) ShowWindow(b->wnd, SW_HIDE);
+    b->shown = FALSE;
 }
 
-static void LayoutNow(void)
+static void LayoutBand(Band *b)
 {
-    if (!g_band || !IsWindow(g_tray)) return;
-    HWND notify = FindWindowExW(g_tray, NULL, L"TrayNotifyWnd", NULL);
-    RECT tr, nr;
-    if (!notify || !GetWindowRect(g_tray, &tr) || !GetWindowRect(notify, &nr)) { Hide(); return; }
-    int trayW = tr.right - tr.left, trayH = tr.bottom - tr.top;
-    /* Horizontal taskbars only (a vertical one has no room for words). */
-    if (trayW <= trayH || nr.right - nr.left <= 0) { Hide(); return; }
+    if (!b->wnd) return;
+    RECT tr;
+    if (!IsWindow(b->host) || !GetWindowRect(b->host, &tr) || Vertical(&tr)) { HideBand(b); return; }
+    BOOL isMain = b->host == FindWindowW(L"Shell_TrayWnd", NULL);
+
+    if (!b->viaUia) {
+        Geo g;
+        memset(&g, 0, sizeof g);
+        if (LocateFromWindows(b->host, isMain, &g)) { b->geo = g; b->located = TRUE; }
+        else { b->viaUia = TRUE; b->located = FALSE; }
+    }
+    if (!b->located) { HideBand(b); RequestLocate(); return; }
+    if (!b->geo.ok) { HideBand(b); return; }
 
     Layout L;
     memset(&L, 0, sizeof L);
-    L.dpi = (int)GetDpiForWindow(g_tray);
+    L.dpi = (int)GetDpiForWindow(b->host);
     if (L.dpi <= 0) L.dpi = 96;
+    int trayH = tr.bottom - tr.top;
     L.h = trayH;
     for (int i = 0; i < LOCK_COUNT; i++)
         if (g_settings.lock[i].show && !(g_settings.lock[i].hideOff && !g_state[i]))
             L.lock[L.n++] = i;
-    if (!L.n) { Hide(); return; }
+    if (!L.n) { HideBand(b); return; }
 
-    /* The free stretch: from the app buttons' right edge (if they're on
-     * this side) to the notification area, less a margin. */
-    int right = nr.left - tr.left - Scale(8, L.dpi);
-    int limit = Scale(8, L.dpi);
-    HWND rebar = FindWindowExW(g_tray, NULL, L"ReBarWindow32", NULL);
-    HWND tasks = rebar ? FindWindowExW(rebar, NULL, L"MSTaskSwWClass", NULL) : NULL;
-    RECT sr;
-    if (tasks && IsWindowVisible(tasks) && GetWindowRect(tasks, &sr) && sr.right <= nr.left)
-        limit = max(limit, sr.right - tr.left + Scale(8, L.dpi));
+    /* The free stretch between the app buttons and the notification area,
+     * on whichever side of it faces the middle of the taskbar. */
+    const Geo *g = &b->geo;
+    int gap = Scale(8, L.dpi);
+    BOOL leftOf = (g->anchor.left + g->anchor.right) / 2 >= (tr.left + tr.right) / 2;
+    int lo = leftOf ? g->stopL + gap : (int)g->anchor.right + gap;
+    int hi = leftOf ? (int)g->anchor.left - gap : g->stopR - gap;
+    int room = hi - lo;
 
     /* Two lines on taskbars tall enough, otherwise one line; icons only if
      * words don't fit across. */
@@ -271,47 +537,233 @@ static void LayoutNow(void)
     int heightDip = MulDiv(trayH, 96, L.dpi);
     int mode = heightDip >= LOCKLIGHTS_BAND_TWO_LINE_DIP ? MODE_TWO_LINES : MODE_ONE_LINE;
     int w = Measure(&L, dc, mode);
-    if (right - w < limit && mode == MODE_TWO_LINES) w = Measure(&L, dc, mode = MODE_ONE_LINE);
-    if (right - w < limit) w = Measure(&L, dc, mode = MODE_ICONS);
+    if (w > room && mode == MODE_TWO_LINES) w = Measure(&L, dc, mode = MODE_ONE_LINE);
+    if (w > room) w = Measure(&L, dc, mode = MODE_ICONS);
     ReleaseDC(NULL, dc);
-    if (right - w < limit) { Hide(); return; }
+    if (w > room) { HideBand(b); return; }
 
-    SetWindowPos(g_band, HWND_TOP, right - w, 0, w, trayH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    Paint(&L, w, trayH);
-    SetShown(TRUE);
+    /* Screen position to the taskbar's client coordinates (this also
+     * handles a mirrored, right-to-left taskbar). */
+    int x = leftOf ? hi - w : lo;
+    POINT pt[2] = { { x, tr.top }, { x + w, tr.bottom } };
+    MapWindowPoints(NULL, b->host, pt, 2);
+    SetWindowPos(b->wnd, HWND_TOP, min(pt[0].x, pt[1].x), min(pt[0].y, pt[1].y), w, trayH,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    b->lay = L;
+    b->w = w;
+    b->h = trayH;
+    Paint(b, &L, w, trayH);
+    b->shown = TRUE;
 }
 
-/* Explorer moved or resized something: re-place the band shortly after
- * (several events arrive together when the tray changes). */
-static void CALLBACK TrayMoved(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idObject,
-                               LONG idChild, DWORD thread, DWORD time)
+static void LayoutAll(void)
 {
-    (void)hook; (void)event; (void)idChild; (void)thread; (void)time;
-    if (idObject != OBJID_WINDOW || !g_band || !hwnd) return;
-    if (hwnd == g_tray || GetParent(hwnd) == g_tray)
-        SetTimer(g_band, TIMER_LAYOUT, LAYOUT_DELAY_MS, NULL);
+    for (int k = 0; k < MAX_BANDS; k++)
+        if (g_band[k].wnd) LayoutBand(&g_band[k]);
+    UpdateShown();
 }
 
-/* ---- window ------------------------------------------------------------- */
+/* ---- which taskbars ----------------------------------------------------- */
 
-static int HitLock(int x)
+static void FindTarget(void)
 {
-    for (int k = 0; k < g_hitCount; k++)
-        if (x >= g_hit[k].x0 && x < g_hit[k].x1) return g_hit[k].lock;
+    g_target = NULL;
+    if (g_settings.bandOn != BANDON_MONITOR) return;
+    MonInfo list[MON_MAX];
+    int n = Mon_List(list, MON_MAX);
+    int k = Mon_Find(list, n, g_settings.bandMonitor, g_settings.bandMonitorName);
+    if (k >= 0) g_target = list[k].mon;
+}
+
+static BOOL IsHost(HWND h)
+{
+    for (int k = 0; k < MAX_BANDS; k++)
+        if (g_band[k].wnd && g_band[k].host == h) return TRUE;
+    return FALSE;
+}
+
+static void RemoveBand(Band *b)
+{
+    HWND w = b->wnd;
+    if (w) DestroyWindow(w);  /* WM_NCDESTROY clears the slot */
+    memset(b, 0, sizeof *b);
+}
+
+static void AddBand(HWND host)
+{
+    for (int k = 0; k < MAX_BANDS; k++) {
+        Band *b = &g_band[k];
+        if (b->wnd) continue;
+        memset(b, 0, sizeof *b);
+        b->host = host;
+        b->hover = -1;
+        /* NOINHERITLAYOUT: draw left-to-right even on a mirrored taskbar. */
+        b->wnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOINHERITLAYOUT,
+                                 BAND_CLASS, L"", WS_CHILD | WS_CLIPSIBLINGS,
+                                 0, 0, 1, 1, host, NULL, g_hInst, NULL);
+        if (b->wnd) SetWindowLongPtrW(b->wnd, GWLP_USERDATA, (LONG_PTR)b);
+        else memset(b, 0, sizeof *b);
+        return;
+    }
+}
+
+/* Make the set of bands match the settings and the taskbars there are. */
+static void Reconcile(void)
+{
+    HWND want[MAX_BANDS];
+    int n = 0;
+    HWND mainBar = FindWindowW(L"Shell_TrayWnd", NULL);
+    if (mainBar) {
+        BOOL all = g_settings.bandOn == BANDON_ALL;
+        if (all || g_settings.bandOn == BANDON_MAIN || !g_target ||
+            MonitorFromWindow(mainBar, MONITOR_DEFAULTTONEAREST) == g_target)
+            want[n++] = mainBar;
+        if (all || (g_settings.bandOn == BANDON_MONITOR && g_target && n == 0)) {
+            HWND s = NULL;
+            while (n < MAX_BANDS && (s = FindWindowExW(NULL, s, L"Shell_SecondaryTrayWnd", NULL)) != NULL) {
+                if (!IsWindowVisible(s)) continue;
+                if (all || MonitorFromWindow(s, MONITOR_DEFAULTTONEAREST) == g_target) want[n++] = s;
+            }
+        }
+        /* The chosen screen has no taskbar of its own: use the main one. */
+        if (n == 0) want[n++] = mainBar;
+    }
+
+    for (int k = 0; k < MAX_BANDS; k++) {
+        Band *b = &g_band[k];
+        if (!b->wnd) continue;
+        BOOL keep = IsWindow(b->wnd) && GetParent(b->wnd) == b->host;
+        if (keep) {
+            keep = FALSE;
+            for (int j = 0; j < n; j++) if (want[j] == b->host) keep = TRUE;
+        }
+        if (!keep) RemoveBand(b);
+    }
+    for (int j = 0; j < n; j++)
+        if (!IsHost(want[j])) AddBand(want[j]);
+}
+
+/* ---- events ------------------------------------------------------------- */
+
+static void ScheduleLayout(void)
+{
+    if (g_ctl) SetTimer(g_ctl, TIMER_LAYOUT, LAYOUT_DELAY_MS, NULL);
+}
+
+static BOOL IsTaskbarClass(HWND h)
+{
+    wchar_t cls[32];
+    return GetClassNameW(h, cls, ARRAYSIZE(cls)) &&
+           (lstrcmpW(cls, L"Shell_TrayWnd") == 0 || lstrcmpW(cls, L"Shell_SecondaryTrayWnd") == 0);
+}
+
+/* Explorer moved, showed or removed a window: if it's a taskbar or part of
+ * one, re-place the bands shortly after (events arrive in bursts). */
+static void CALLBACK TaskbarEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idObject,
+                                  LONG idChild, DWORD thread, DWORD time)
+{
+    (void)hook; (void)idChild; (void)thread; (void)time;
+    if (idObject != OBJID_WINDOW || !hwnd || !g_ctl) return;
+    if (IsHost(hwnd) || IsHost(GetParent(hwnd))) { ScheduleLayout(); return; }
+    /* A taskbar appearing, e.g. a screen was connected. */
+    if (event == EVENT_OBJECT_SHOW && GetParent(hwnd) == NULL && IsTaskbarClass(hwnd))
+        ScheduleLayout();
+}
+
+static BOOL AnyViaUia(void)
+{
+    for (int k = 0; k < MAX_BANDS; k++)
+        if (g_band[k].wnd && g_band[k].viaUia) return TRUE;
+    return FALSE;
+}
+
+static LRESULT CALLBACK CtlProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == g_msgShellHook && g_msgShellHook) {
+        /* App buttons come and go on XAML taskbars without any window of
+         * the taskbar moving; the shell hook says when. */
+        switch (wp & 0x7FFF) {
+        case HSHELL_WINDOWCREATED: case HSHELL_WINDOWDESTROYED:
+        case HSHELL_WINDOWREPLACED: case 16 /* HSHELL_MONITORCHANGED */:
+            if (AnyViaUia()) SetTimer(h, TIMER_LOCATE, LOCATE_DELAY_MS, NULL);
+            break;
+        }
+        return 0;
+    }
+    switch (msg) {
+    case WM_TIMER:
+        KillTimer(h, wp);
+        if (wp == TIMER_LAYOUT) {
+            FindTarget();
+            Reconcile();
+            LayoutAll();
+            if (AnyViaUia()) SetTimer(h, TIMER_LOCATE, LOCATE_DELAY_MS, NULL);
+        } else if (wp == TIMER_LOCATE) {
+            RequestLocate();
+        }
+        return 0;
+    case WM_BAND_LOCATED: {
+        Job *j = (Job *)lp;
+        if (j->gen == g_gen) {
+            g_busy = FALSE;
+            for (int f = 0; f < j->n; f++)
+                for (int k = 0; k < MAX_BANDS; k++) {
+                    Band *b = &g_band[k];
+                    if (b->wnd && b->viaUia && b->host == j->f[f].host) {
+                        b->geo = j->f[f].geo;
+                        b->located = TRUE;
+                        LayoutBand(b);
+                    }
+                }
+            UpdateShown();
+            if (g_pending) { g_pending = FALSE; RequestLocate(); }
+        }
+        HeapFree(GetProcessHeap(), 0, j);
+        App_Trim();
+        return 0;
+    }
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+/* ---- band window -------------------------------------------------------- */
+
+/* Index into b->hit[] at x, or -1. */
+static int HitIndex(const Band *b, int x)
+{
+    for (int k = 0; k < b->hitCount; k++)
+        if (x >= b->hit[k].x0 && x < b->hit[k].x1) return k;
     return -1;
+}
+
+static void SetHover(Band *b, int k)
+{
+    if (!b || k == b->hover) return;
+    b->hover = k;
+    if (b->shown && b->w > 0) Paint(b, &b->lay, b->w, b->h);
 }
 
 static LRESULT CALLBACK BandProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
+    Band *b = (Band *)GetWindowLongPtrW(h, GWLP_USERDATA);
     switch (msg) {
-    case WM_TIMER:
-        if (wp == TIMER_LAYOUT) { KillTimer(h, TIMER_LAYOUT); LayoutNow(); }
-        return 0;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
-    case WM_LBUTTONUP:
-        App_IndicatorClick(HitLock((short)LOWORD(lp)));
+    case WM_MOUSEMOVE:
+        if (b && b->hover < 0) {
+            TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, h, 0 };
+            TrackMouseEvent(&t);
+        }
+        SetHover(b, b ? HitIndex(b, (short)LOWORD(lp)) : -1);
         return 0;
+    case WM_MOUSELEAVE:
+        SetHover(b, -1);
+        return 0;
+    case WM_LBUTTONUP: {
+        int k = b ? HitIndex(b, (short)LOWORD(lp)) : -1;
+        App_IndicatorClick(k >= 0 ? b->hit[k].lock : -1);
+        return 0;
+    }
     case WM_RBUTTONUP: {
         POINT pt;
         GetCursorPos(&pt);
@@ -320,63 +772,102 @@ static LRESULT CALLBACK BandProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_NCDESTROY:
         /* Also sent when Explorer exits and takes its windows with it. */
-        if (h == g_band) { g_band = NULL; SetShown(FALSE); }
+        if (b && b->wnd == h) {
+            memset(b, 0, sizeof *b);
+            UpdateShown();
+            ScheduleLayout();   /* e.g. a screen went: maybe fall back */
+        }
         break;
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
 
+/* ---- set-up and tear-down ------------------------------------------------ */
+
+static BOOL Register(void)
+{
+    static BOOL done;
+    if (done) return TRUE;
+    WNDCLASSEXW wc;
+    ZeroMemory(&wc, sizeof wc);
+    wc.cbSize = sizeof wc;
+    wc.lpfnWndProc = BandProc;
+    wc.hInstance = g_hInst;
+    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.lpszClassName = BAND_CLASS;
+    if (!RegisterClassExW(&wc)) return FALSE;
+    wc.lpfnWndProc = CtlProc;
+    wc.hCursor = NULL;
+    wc.lpszClassName = CTL_CLASS;
+    if (!RegisterClassExW(&wc)) return FALSE;
+    done = TRUE;
+    return TRUE;
+}
+
 static void Unhook(void)
 {
-    if (g_hook) { UnhookWinEvent(g_hook); g_hook = NULL; }
+    if (g_hookMove) { UnhookWinEvent(g_hookMove); g_hookMove = NULL; }
+    if (g_hookShow) { UnhookWinEvent(g_hookShow); g_hookShow = NULL; }
     g_hookPid = 0;
+}
+
+/* Start up: controller window, shell hook and Explorer's window events. */
+static BOOL EnsureRunning(void)
+{
+    HWND mainBar = FindWindowW(L"Shell_TrayWnd", NULL);
+    if (!mainBar || !Register()) return FALSE;
+    if (!g_ctl) {
+        /* A hidden top-level window: the shell hook needs one. */
+        g_ctl = CreateWindowExW(WS_EX_TOOLWINDOW, CTL_CLASS, L"", WS_POPUP,
+                                0, 0, 0, 0, NULL, NULL, g_hInst, NULL);
+        if (!g_ctl) return FALSE;
+        if (!g_msgShellHook) g_msgShellHook = RegisterWindowMessageW(L"SHELLHOOK");
+        RegisterShellHookWindow(g_ctl);
+    }
+    DWORD pid = 0;
+    GetWindowThreadProcessId(mainBar, &pid);
+    if (pid != g_hookPid) {
+        Unhook();
+        /* Only Explorer's own windows, delivered to our thread. */
+        g_hookMove = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE,
+                                     NULL, TaskbarEvent, pid, 0, WINEVENT_OUTOFCONTEXT);
+        g_hookShow = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
+                                     NULL, TaskbarEvent, pid, 0, WINEVENT_OUTOFCONTEXT);
+        g_hookPid = pid;
+    }
+    return TRUE;
+}
+
+void Band_Sync(const BOOL *states)
+{
+    memcpy(g_state, states, sizeof g_state);
+    if (!EnsureRunning()) { Band_Destroy(); return; }
+    FindTarget();
+    Reconcile();
+    LayoutAll();
+    /* Settings or the display changed: look again where UIA is used
+     * (bands stay where they are meanwhile). */
+    if (AnyViaUia()) RequestLocate();
 }
 
 void Band_Update(const BOOL *states)
 {
+    if (!g_ctl) { Band_Sync(states); return; }
     memcpy(g_state, states, sizeof g_state);
-    HWND tray = FindWindowW(L"Shell_TrayWnd", NULL);
-    if (!tray) { Band_Destroy(); return; }
-
-    if (g_band && (tray != g_tray || GetParent(g_band) != tray)) Band_Destroy();
-    g_tray = tray;
-    if (!g_band) {
-        static BOOL registered;
-        if (!registered) {
-            WNDCLASSEXW wc;
-            ZeroMemory(&wc, sizeof wc);
-            wc.cbSize = sizeof wc;
-            wc.lpfnWndProc = BandProc;
-            wc.hInstance = g_hInst;
-            wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
-            wc.lpszClassName = BAND_CLASS;
-            if (!RegisterClassExW(&wc)) return;
-            registered = TRUE;
-        }
-        g_band = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                                 BAND_CLASS, L"", WS_CHILD | WS_CLIPSIBLINGS,
-                                 0, 0, 1, 1, tray, NULL, g_hInst, NULL);
-        if (!g_band) return;
-    }
-    DWORD pid = 0;
-    GetWindowThreadProcessId(tray, &pid);
-    if (pid != g_hookPid) {
-        Unhook();
-        /* Only Explorer's own windows, delivered to our thread. */
-        g_hook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE,
-                                 NULL, TrayMoved, pid, 0, WINEVENT_OUTOFCONTEXT);
-        g_hookPid = pid;
-    }
-    LayoutNow();
+    Reconcile();
+    LayoutAll();
 }
 
 void Band_Destroy(void)
 {
     Unhook();
-    if (g_band) {
-        HWND b = g_band;
-        g_band = NULL;
-        DestroyWindow(b);
+    InterlockedIncrement(&g_gen);   /* ignore any locate still running */
+    g_busy = g_pending = FALSE;
+    for (int k = 0; k < MAX_BANDS; k++) RemoveBand(&g_band[k]);
+    if (g_ctl) {
+        DeregisterShellHookWindow(g_ctl);
+        DestroyWindow(g_ctl);
+        g_ctl = NULL;
     }
-    SetShown(FALSE);
+    UpdateShown();
 }

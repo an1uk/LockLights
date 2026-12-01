@@ -17,7 +17,8 @@ without lock lights.
 
 - **Caps, Num, Scroll Lock, Insert and Kana**: choose which to show,
   with your own 1-4 character labels (default `A`/`a` for Caps, `1` for Num)
-- **Looks**: Lit, Glow or Flat when on; Unlit, Outline or Flat when off;
+- **Looks**: Lit, Glow or Flat when on; Unlit, Outline, Flat or Struck
+  through when off;
   custom colours with presets (including colour-blind-friendly blue and
   amber, and your Windows accent colour), and a different colour per lock
   if you like
@@ -69,13 +70,16 @@ the notification area. While it's showing, the tray holds a single
 LockLights icon for Settings and the menu (right-clicking the indicators
 works too).
 
+- **Show on** picks the main taskbar, all taskbars, or one screen's (if
+  that screen is disconnected, the main taskbar is used until it's back).
 - It sizes itself from the taskbar: two lines on standard taskbars, one
   line on small ones, icons only if space is short, and it hides (bringing
   back the tray indicators) rather than cover app buttons.
 - **Experimental:** Windows 11 has no supported way to add to the taskbar,
   so a Windows update could stop it showing; the tray indicators then come
-  back on their own. Main taskbar only. Off by default, and uses no
-  memory while off.
+  back on their own. Off by default, and uses no
+  memory while off. On secondary screens it reads the taskbar's layout
+  through Windows' accessibility interface, briefly, only when it changes.
 
 ## PowerToys Command Palette Dock (optional)
 

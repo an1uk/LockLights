@@ -42,7 +42,7 @@ END
  * captions here are placeholders. Sections use bold headings rather than
  * group boxes: a group box's caption can't be recoloured in dark mode.
  * Controls are sized with room for longer translations. */
-IDD_SETTINGS DIALOGEX 0, 0, 570, 260
+IDD_SETTINGS DIALOGEX 0, 0, 570, 278
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "LockLights Settings"
@@ -55,7 +55,7 @@ BEGIN
     LTEXT           "Label when off", IDC_LBL_OFFLABEL, 152, 20, 44, 16
     LTEXT           "Colour", IDC_LBL_COLOR, 198, 20, 28, 16
     LTEXT           "Hide when off", IDC_LBL_HIDE, 228, 20, 44, 16
-    LTEXT           "Keep", IDC_LBL_KEEP, 274, 20, 52, 16
+    LTEXT           "Keep", IDC_LBL_KEEP, 274, 20, 52, 16, SS_NOTIFY
 
     /* One row per lock: show, labels, own "on" colour (owner-drawn
      * swatch), hide when off, and the state to hold it in. */
@@ -103,12 +103,12 @@ BEGIN
     LTEXT           "On style:", IDC_LBL_ONSTYLE, 12, 150, 50, 8
     COMBOBOX        IDC_STYLE, 64, 148, 62, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     RTEXT           "Off style:", IDC_LBL_OFFSTYLE, 130, 150, 52, 8
-    COMBOBOX        IDC_OFFSTYLE, 186, 148, 60, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    COMBOBOX        IDC_OFFSTYLE, 186, 148, 76, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "Language:", IDC_LBL_LANGUAGE, 12, 168, 50, 8
     COMBOBOX        IDC_LANGUAGE, 64, 166, 182, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
     /* Divider between the columns (drawn in a theme-aware colour). */
-    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 222
+    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 240
 
     /* ---- right column: behaviour and preview ----
      * Checkboxes may wrap to two lines in longer translations. */
@@ -119,21 +119,23 @@ BEGIN
     COMBOBOX        IDC_POPUPPOS, 442, 55, 110, 90, CBS_DROPDOWNLIST | WS_TABSTOP
     AUTOCHECKBOX    "Combine all indicators into &one icon", IDC_COMBINE, 346, 71, 217, 18, BS_MULTILINE
     AUTOCHECKBOX    "Show indicators on the &taskbar (experimental)", IDC_TASKBARBAND, 346, 89, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 346, 107, 217, 18, BS_MULTILINE
-    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 346, 125, 217, 18, BS_MULTILINE
+    LTEXT           "Show on:", IDC_LBL_BANDON, 358, 109, 82, 8
+    COMBOBOX        IDC_BANDON, 442, 107, 110, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "Start with &Windows", IDC_AUTOSTART, 346, 125, 217, 18, BS_MULTILINE
+    AUTOCHECKBOX    "Check for &updates automatically (at most once a week)", IDC_UPDATES, 346, 143, 217, 18, BS_MULTILINE
     /* SysLink: opens Windows' Toggle Keys setting (a sound for Caps/Num/Scroll Lock) */
-    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 146, 217, 18
+    CONTROL         "<a>Play a sound when a lock key is pressed (Windows setting)</a>", IDC_TOGGLEKEYS, "SysLink", WS_TABSTOP, 346, 164, 217, 18
 
-    LTEXT           "Preview", IDC_HDR_BASE + 3, 341, 170, 222, 10
-    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 346, 183, 217, 34
+    LTEXT           "Preview", IDC_HDR_BASE + 3, 341, 188, 222, 10
+    CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 346, 201, 217, 34
 
     /* ---- bottom ---- */
-    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 231, 556, 3
-    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 242, 150, 10
-    PUSHBUTTON      "&Reset defaults", IDC_RESET, 346, 239, 70, 14
-    DEFPUSHBUTTON   "OK", IDOK, 420, 239, 46, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 469, 239, 46, 14
-    PUSHBUTTON      "&Apply", IDC_APPLY, 518, 239, 45, 14
+    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 249, 556, 3
+    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 260, 150, 10
+    PUSHBUTTON      "&Reset defaults", IDC_RESET, 346, 257, 70, 14
+    DEFPUSHBUTTON   "OK", IDOK, 420, 257, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 469, 257, 46, 14
+    PUSHBUTTON      "&Apply", IDC_APPLY, 518, 257, 45, 14
 END
 
 /* ---- about window -------------------------------------------------------

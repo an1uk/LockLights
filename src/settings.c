@@ -8,9 +8,10 @@
 #define INI_NAME     L"LockLights.ini"
 
 const wchar_t *const STYLE_NAMES[STYLE_COUNT] = { L"Flat", L"Lit", L"Glow" };
-const wchar_t *const OFF_NAMES[OFF_COUNT]     = { L"Flat", L"Unlit", L"Outline" };
+const wchar_t *const OFF_NAMES[OFF_COUNT]     = { L"Flat", L"Unlit", L"Outline", L"Struck" };
 const wchar_t *const KEEP_NAMES[KEEP_COUNT]   = { L"Any", L"On", L"Off" };
 const wchar_t *const POS_NAMES[POS_COUNT]     = { L"Top", L"Third", L"Centre", L"TwoThirds", L"Bottom" };
+const wchar_t *const BANDON_NAMES[BANDON_COUNT] = { L"Main", L"All", L"Monitor" };
 
 /* Index of `name` in `names`, or `def` if it is not there. */
 static int LookupName(const wchar_t *name, const wchar_t *const *names, int count, int def)
@@ -98,6 +99,8 @@ void Settings_Defaults(Settings *s)
     s->popupPos    = POS_BOTTOM;
     s->combine     = FALSE;
     s->taskbarBand = FALSE;
+    s->bandOn      = BANDON_MAIN;
+    s->bandMonitor[0] = s->bandMonitorName[0] = 0;
     s->updateCheck = TRUE;
     StringCchCopyW(s->lang, ARRAYSIZE(s->lang), L"auto");
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -138,6 +141,11 @@ void Settings_Load(Settings *s)
     s->popupPos    = LookupName(name, POS_NAMES, POS_COUNT, POS_BOTTOM);
     s->combine     = GetPrivateProfileIntW(L"General", L"Combine",     s->combine,     ini) != 0;
     s->taskbarBand = GetPrivateProfileIntW(L"General", L"TaskbarBand", s->taskbarBand, ini) != 0;
+    GetPrivateProfileStringW(L"General", L"TaskbarBandOn", L"Main", name, 16, ini);
+    s->bandOn      = LookupName(name, BANDON_NAMES, BANDON_COUNT, BANDON_MAIN);
+    GetPrivateProfileStringW(L"General", L"TaskbarBandMonitor", L"", s->bandMonitor, MON_PATH_MAX, ini);
+    GetPrivateProfileStringW(L"General", L"TaskbarBandMonitorName", L"", s->bandMonitorName, MON_NAME_MAX, ini);
+    if (s->bandOn == BANDON_MONITOR && !s->bandMonitor[0] && !s->bandMonitorName[0]) s->bandOn = BANDON_MAIN;
     s->updateCheck = GetPrivateProfileIntW(L"General", L"CheckForUpdates", s->updateCheck, ini) != 0;
     GetPrivateProfileStringW(L"General", L"Language", L"auto", s->lang, ARRAYSIZE(s->lang), ini);
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -193,6 +201,10 @@ BOOL Settings_Save(const Settings *s)
     WritePrivateProfileStringW(L"General", L"PopupPosition", s->popupPos >= 0 && s->popupPos < POS_COUNT ? POS_NAMES[s->popupPos] : L"Bottom", ini);
     WritePrivateProfileStringW(L"General", L"Combine",     s->combine     ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"TaskbarBand", s->taskbarBand ? L"1" : L"0", ini);
+    BOOL mon = s->bandOn == BANDON_MONITOR;
+    WritePrivateProfileStringW(L"General", L"TaskbarBandOn", s->bandOn >= 0 && s->bandOn < BANDON_COUNT ? BANDON_NAMES[s->bandOn] : L"Main", ini);
+    WritePrivateProfileStringW(L"General", L"TaskbarBandMonitor", mon ? s->bandMonitor : NULL, ini);
+    WritePrivateProfileStringW(L"General", L"TaskbarBandMonitorName", mon ? s->bandMonitorName : NULL, ini);
     WritePrivateProfileStringW(L"General", L"CheckForUpdates", s->updateCheck ? L"1" : L"0", ini);
     WritePrivateProfileStringW(L"General", L"Language", s->lang, ini);
     /* Remove keys from pre-release builds. */
