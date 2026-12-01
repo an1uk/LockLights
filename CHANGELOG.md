@@ -5,7 +5,7 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.6.1
 
 - Updates remember the PowerToys Command Palette Dock choice and skip its introductory prompt. The installer still explains the add-on when you first install LockLights and select it.
 - Settings now offers a voice test, explains how to apply spoken lock changes and points to Windows speech or sound settings when a voice or output is unavailable.
