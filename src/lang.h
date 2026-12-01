@@ -22,6 +22,10 @@ void Lang_Set(const wchar_t *code);
 /* The resource language in use. */
 LANGID Lang_Current(void);
 
+/* Format the name and on/off state using the tooltip or pop-up template. */
+void Lang_LockState(wchar_t *text, size_t count, UINT templateId,
+                    const wchar_t *name, BOOL on);
+
 /* TRUE if the UI language is written right to left (Arabic, Hebrew).
  * Lang_Set then mirrors windows created afterwards (SetProcessDefaultLayout). */
 BOOL Lang_IsRtl(void);

@@ -7,7 +7,8 @@ param(
     [switch]$Debug,
     [switch]$Store,
     [string[]]$Define = @(),
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [string]$CoverageProfile
 )
 $ErrorActionPreference = 'Stop'
 
@@ -29,8 +30,11 @@ function Find-Tool([string[]]$names) {
     return $null
 }
 
-$ccNames = @("$triple-clang", "$triple-gcc")
-if ($Arch -eq 'x64') { $ccNames += 'gcc' }
+$ccNames = @("$triple-clang")
+if (!$CoverageProfile) {
+    $ccNames += "$triple-gcc"
+    if ($Arch -eq 'x64') { $ccNames += 'gcc' }
+}
 $cc      = Find-Tool $ccNames
 $windres = Find-Tool @("$triple-windres") + $(if ($Arch -eq 'x64') { @('windres') } else { @() })
 if (-not $cc -or -not $windres) {
@@ -61,7 +65,10 @@ $cflags = @('-std=c11', '-Wall', '-Wextra', '-municode', '-mwindows',
 if ($Werror) { $cflags += '-Werror' }
 $cflags += $editionFlags
 foreach ($d in $Define) { $cflags += "-D$d" }
-if ($Debug)  { $cflags += '-g', '-O0' }
+if ($CoverageProfile) {
+    $cflags += '-O0', '-fcoverage-mapping', "-fprofile-instr-generate=$CoverageProfile"
+}
+elseif ($Debug) { $cflags += '-g', '-O0' }
 else         { $cflags += '-Os', '-s', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections' }
 
 $sources = Get-ChildItem $src -Filter *.c | ForEach-Object FullName

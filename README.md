@@ -5,6 +5,8 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/an1uk/LockLights/badge)](https://scorecard.dev/viewer/?uri=github.com/an1uk/LockLights)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17341/badge)](https://www.bestpractices.dev/projects/17341)
 
+[OpenSSF security baseline self-assessment](docs/security-baseline.md) · [How LockLights is maintained](GOVERNANCE.md)
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/V7G62BKPFF)
 
 **Tiny keyboard lock indicators for the Windows system tray.** One icon per

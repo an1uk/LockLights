@@ -3,10 +3,13 @@
 ## 1. Release
 
 1. Set `APP_VERSION` (and the `APP_VER_*` numbers) in `src/resource.h`.
-2. Commit, then tag and push:
+2. Open a pull request for the version change. After the required checks
+   pass and the change is merged, tag the corresponding commit on `main`
+   and push the tag. Replace the example version and commit below.
 
    ```
-   git tag v1.2.3
+   git fetch origin main
+   git tag v1.2.3 <release-commit-on-origin/main>
    git push origin v1.2.3
    ```
 
@@ -14,6 +17,13 @@ The **build** workflow then builds x64 and ARM64 with warnings as errors,
 smoke-tests the app, builds the installer and portable zips, writes
 `SHA256SUMS.txt`, attests build provenance and publishes the GitHub Release.
 It refuses to publish if the tag doesn't match `APP_VERSION`.
+
+GitHub release immutability is enabled for new releases. The workflow
+uploads all assets before GitHub publishes the release. Verify the release
+with `gh release verify v1.2.3 --repo an1uk/LockLights` and verify a
+download with the attestation command in [SECURITY.md](../SECURITY.md).
+Publish a new version if a file needs correcting. Releases through 1.5.5
+predate this setting.
 
 Optional: add a repository secret `VT_API_KEY` (a free
 [VirusTotal](https://www.virustotal.com) API key) and the workflow also

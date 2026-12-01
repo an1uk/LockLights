@@ -3,6 +3,9 @@
 Thanks for helping! Bug reports, ideas, translations and code are all
 welcome.
 
+The [governance guide](GOVERNANCE.md) describes who can review, merge and
+release changes. The [code of conduct](CODE_OF_CONDUCT.md) applies in project spaces.
+
 ## Reporting bugs and requesting features
 
 - **Bugs and feature requests:** open a
@@ -28,6 +31,13 @@ Reports are usually acknowledged within a week.
    For Settings or taskbar changes, add `-StoreWindow -TaskbarWindow` to
    the test command. The window tests run on private desktops with temporary
    settings and can run alongside an installed copy.
+
+   With LLVM-MinGW installed, pass `-Coverage` to run both window suites
+   and the unit tests with instrumentation. CI publishes the LLVM line and
+   branch counts for each suite in the build summary. The local report is
+   written to `build/tests/native-coverage.txt`. It covers native C sources
+   exercised by the test binaries. The optional C# Dock extension has a
+   separate build.
 
 3. Open a pull request describing what changed and why.
 

@@ -38,8 +38,7 @@ static HFONT MakeFont(void)
 
 static void Text(wchar_t *buf, size_t cch)
 {
-    StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_Name(g_lock),
-                     App_Str(g_on ? IDS_ON : IDS_OFF));
+    Lang_LockState(buf, cch, IDS_OSD_FMT, Locks_Name(g_lock), g_on);
     Lang_Embed(buf, cch);
 }
 

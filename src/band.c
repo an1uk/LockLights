@@ -124,7 +124,7 @@ static int TextWidth(HDC dc, const wchar_t *s)
 
 static void LineText(wchar_t *buf, size_t cch, int i, BOOL on)
 {
-    StringCchPrintfW(buf, cch, App_Str(IDS_OSD_FMT), Locks_ShortName(i), App_Str(on ? IDS_ON : IDS_OFF));
+    Lang_LockState(buf, cch, IDS_OSD_FMT, Locks_ShortName(i), on);
 }
 
 /* Size everything for `mode`; returns the band's width. Text widths use the

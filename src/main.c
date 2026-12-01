@@ -355,8 +355,7 @@ static void FillNid(NOTIFYICONDATAW *nid, UINT id)
         for (int i = 0; i < LOCK_COUNT; i++) {
             if (!g_settings.lock[i].show) continue;
             wchar_t line[64];
-            StringCchPrintfW(line, ARRAYSIZE(line), App_Str(IDS_TIP_FMT),
-                             Locks_Name(i), App_Str(g_state[i] ? IDS_ON : IDS_OFF));
+            Lang_LockState(line, ARRAYSIZE(line), IDS_TIP_FMT, Locks_Name(i), g_state[i]);
             Lang_Embed(line, ARRAYSIZE(line));
             if (nid->szTip[0]) StringCchCatW(nid->szTip, ARRAYSIZE(nid->szTip), L"\n");
             StringCchCatW(nid->szTip, ARRAYSIZE(nid->szTip), line);
@@ -365,8 +364,7 @@ static void FillNid(NOTIFYICONDATAW *nid, UINT id)
         int i = (int)id;
         nid->hIcon   = g_icons[i][g_state[i] ? 1 : 0];
         nid->dwState = Visible(i) ? 0 : NIS_HIDDEN;
-        StringCchPrintfW(nid->szTip, ARRAYSIZE(nid->szTip), App_Str(IDS_TIP_FMT),
-                         Locks_Name(i), App_Str(g_state[i] ? IDS_ON : IDS_OFF));
+        Lang_LockState(nid->szTip, ARRAYSIZE(nid->szTip), IDS_TIP_FMT, Locks_Name(i), g_state[i]);
         Lang_Embed(nid->szTip, ARRAYSIZE(nid->szTip));
     }
 }
@@ -624,8 +622,8 @@ void App_StatusText(wchar_t *text, size_t count, BOOL compact)
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (compact && !g_settings.lock[i].show) continue;
         wchar_t line[96];
-        StringCchPrintfW(line, ARRAYSIZE(line), App_Str(compact ? IDS_OSD_FMT : IDS_TIP_FMT),
-                         compact ? Locks_ShortName(i) : Locks_Name(i), App_Str(g_observed[i] ? IDS_ON : IDS_OFF));
+        Lang_LockState(line, ARRAYSIZE(line), compact ? IDS_OSD_FMT : IDS_TIP_FMT,
+                       compact ? Locks_ShortName(i) : Locks_Name(i), g_observed[i]);
         Lang_Embed(line, ARRAYSIZE(line));
         if (*text) StringCchCatW(text, count, compact ? L" \x00b7 " : L"   ");
         StringCchCatW(text, count, line);
@@ -790,8 +788,7 @@ static void ShowMenu(int x, int y)
     for (int i = 0; i < LOCK_COUNT; i++) {
         if (!g_settings.lock[i].show) continue;
         wchar_t state[128], item[192];
-        StringCchPrintfW(state, ARRAYSIZE(state), App_Str(IDS_TIP_FMT), Locks_Name(i),
-                         App_Str(g_observed[i] ? IDS_ON : IDS_OFF));
+        Lang_LockState(state, ARRAYSIZE(state), IDS_TIP_FMT, Locks_Name(i), g_observed[i]);
         BOOL canToggle = g_settings.clickToggle && g_settings.lock[i].keep == KEEP_ANY;
         if (canToggle)
             StringCchPrintfW(item, ARRAYSIZE(item), L"%s (%s)", state, App_Str(IDS_DOCK_TOGGLE));
