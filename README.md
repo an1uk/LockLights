@@ -4,6 +4,7 @@
 [![CodeQL](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/an1uk/LockLights/badge)](https://scorecard.dev/viewer/?uri=github.com/an1uk/LockLights)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17341/badge)](https://www.bestpractices.dev/projects/17341)
+[![OpenSSF Baseline Level 1](https://www.bestpractices.dev/projects/17341/baseline)](https://www.bestpractices.dev/en/projects/17341/baseline-1)
 
 [OpenSSF security baseline self-assessment](docs/security-baseline.md) · [How LockLights is maintained](GOVERNANCE.md)
 

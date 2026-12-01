@@ -1,5 +1,7 @@
 # LockLights security baseline
 
+LockLights earned the [OpenSSF OSPS Baseline Level 1 self-assessment badge](https://www.bestpractices.dev/en/projects/17341/baseline-1) on 1 December 2026. The public entry records 23 controls met and one inapplicable control for projects with multiple repositories.
+
 Maintainer self-assessment against the [OpenSSF OSPS Baseline Level 1 checklist, version 2026.08.28](https://baseline.openssf.org/versions/2026-08-28-checklist.md), reviewed 1 December 2026. The assessment covers the LockLights source repository, its GitHub Actions workflows and GitHub downloads. GitHub settings can change independently of this document. The account-security entry records the sole maintainer's confirmation.
 
 | Level 1 control | Status and evidence |
