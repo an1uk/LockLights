@@ -5,7 +5,7 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.5.4
 
 - Installer: updating the Command Palette Dock add-on now takes effect at
   once. Before, Windows put the update off while Command Palette was
