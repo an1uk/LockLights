@@ -57,6 +57,8 @@ Every release is built by GitHub Actions from the tagged source and
 carries SHA-256 checksums and signed build provenance:
 `gh attestation verify <file> -R an1uk/LockLights`. Until the exe is
 code-signed, SmartScreen may warn; choose **More info > Run anyway**.
+Installing with Scoop (or winget, once it's listed there) usually avoids
+that prompt, because the files aren't marked as downloaded by a browser.
 
 **Windows 11 hides new tray icons.** To keep them on the taskbar, open
 **Settings > Personalization > Taskbar > Other system tray icons** and switch
