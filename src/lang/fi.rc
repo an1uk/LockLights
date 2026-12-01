@@ -83,4 +83,7 @@ BEGIN
     347 "%s (ei yhdistetty)"
     348 "Sisäinen näyttö"
     349 "Pitää Caps-, Num- tai Scroll Lockin päällä tai pois. Jos jokin muuttaa sitä, LockLights palauttaa sen heti."
+    350 "Ei käynnissä"
+    351 "Käynnistä LockLights"
+    352 "Ota käyttöön tai pois"
 END

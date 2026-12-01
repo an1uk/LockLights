@@ -85,7 +85,7 @@ works too).
 
 If you use the [PowerToys](https://learn.microsoft.com/windows/powertoys/install)
 Command Palette Dock, the installer can also add a **LockLights band** to it:
-wide "Caps / On" style indicators that you can click to toggle. Tick
+wide "Caps / On" style indicators that you can click to toggle, in the same language as LockLights. Tick
 **Add LockLights to the PowerToys Command Palette Dock** when installing
 (it's off by default), then add the band in Command Palette's
 **Settings > Dock**.

@@ -83,4 +83,7 @@ BEGIN
     347 "%s (niepodłączony)"
     348 "Wbudowany ekran"
     349 "Utrzymuje Caps, Num lub Scroll Lock włączony lub wyłączony. Jeśli coś go zmieni, LockLights od razu go przywróci."
+    350 "Nie działa"
+    351 "Uruchom LockLights"
+    352 "Włącz lub wyłącz"
 END

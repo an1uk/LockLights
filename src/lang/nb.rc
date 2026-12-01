@@ -83,4 +83,7 @@ BEGIN
     347 "%s (ikke tilkoblet)"
     348 "Innebygd skjerm"
     349 "Holder Caps, Num eller Scroll Lock på eller av. Hvis noe endrer den, setter LockLights den straks tilbake."
+    350 "Kjører ikke"
+    351 "Start LockLights"
+    352 "Slå på eller av"
 END

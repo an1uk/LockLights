@@ -261,6 +261,12 @@ hardware-only and invisible to Windows).
   - Clicking a band button posts the registered message
     `LockLights.Toggle` (wParam = lock index) to LockLights' window, so
     toggling and "Keep on/off" stay in one place.
+  - Text is in LockLights' language, read from LockLights.exe's own string
+    tables (LoadLibraryEx as data only, then FindResourceEx on
+    RT_STRING), so translations live in one place (src/lang). LockLights
+    publishes the resource language it uses as the window property
+    LockLights.Lang, so "Automatic" resolves identically; missing strings
+    fall back to English. IDs 350-352 exist only for the add-on.
   - `dock/build.ps1` assembles the package layout in `build/dock/<arch>`
     (exe, assets, `AppxManifest.xml`) without the MSIX tooling or a
     Windows SDK install: cswinrt reads Windows metadata from the

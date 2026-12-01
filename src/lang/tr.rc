@@ -84,4 +84,7 @@ BEGIN
     347 "%s (bağlı değil)"
     348 "Yerleşik ekran"
     349 "Caps, Num veya Scroll Lock'u açık ya da kapalı tutar. Bir şey değiştirirse LockLights hemen geri alır."
+    350 "Çalışmıyor"
+    351 "LockLights'ı başlat"
+    352 "Aç veya kapat"
 END

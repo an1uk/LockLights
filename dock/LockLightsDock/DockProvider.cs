@@ -17,7 +17,8 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
     private const string WindowClass = "LockLightsWnd";
     private const string ChangedEvent = @"Local\LockLights.Changed";
 
-    // Short names: the dot beside each already says it's a lock.
+    // Short names (English; translations come from LockLights.exe): the
+    // dot beside each already says it's a lock.
     private static readonly (string Key, string Name, int Vk, bool DefShow)[] Locks =
     [
         ("Caps", "Caps", 0x14, true),
@@ -88,7 +89,9 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
             return;
         }
 
-        string ini = IniPath(hwnd);
+        string? exe = Native.ProcessPath(hwnd);
+        Strings.Follow(hwnd, exe);
+        string ini = IniPath(exe);
         uint shared = ReadColor(ini, "General", "OnColor", 0x2EA043);
         byte[] keys = Native.KeyboardState();
 
@@ -103,7 +106,7 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
             }
         }
 
-        string key = string.Join(',', shown);
+        string key = string.Join(',', shown) + Strings.Key;
         if (key != _shownKey)
         {
             _shownKey = key;
@@ -111,7 +114,7 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
             for (int k = 0; k < shown.Count; k++)
             {
                 int lockIndex = shown[k];
-                _items[k] = new ListItem(new ToggleCommand(lockIndex, Locks[lockIndex].Key)) { Title = Locks[lockIndex].Name };
+                _items[k] = new ListItem(new ToggleCommand(lockIndex, Locks[lockIndex].Key)) { Title = Strings.Get(Strings.ShortNameBase + (uint)lockIndex, Locks[lockIndex].Name) };
             }
 
             _band.Items = _items;
@@ -122,7 +125,7 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
             int i = shown[k];
             bool on = (keys[Locks[i].Vk] & 1) != 0;
             uint color = ReadColor(ini, Locks[i].Key, "OnColor", shared);
-            _items[k].Subtitle = on ? "On" : "Off";
+            _items[k].Subtitle = on ? Strings.Get(Strings.On, "On") : Strings.Get(Strings.Off, "Off");
             _items[k].Icon = MakeIcon(on ? color : 0x8A8A8A, on);
         }
     }
@@ -130,15 +133,14 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
     private void ShowNotRunning()
     {
         _shownKey = "-";
-        _items = [new ListItem(new StartCommand()) { Title = "LockLights", Subtitle = "Not running" }];
+        _items = [new ListItem(new StartCommand()) { Title = "LockLights", Subtitle = Strings.Get(Strings.NotRunning, "Not running") }];
         _band.Items = _items;
     }
 
     /// <summary>LockLights' settings: next to its exe in portable mode,
     /// otherwise %APPDATA%\LockLights.</summary>
-    private static string IniPath(IntPtr hwnd)
+    private static string IniPath(string? exe)
     {
-        string? exe = Native.ProcessPath(hwnd);
         if (exe != null)
         {
             string portable = Path.Combine(Path.GetDirectoryName(exe) ?? string.Empty, "LockLights.ini");
@@ -183,7 +185,7 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
         {
             _lock = lockIndex;
             Id = "an1uk.locklights.toggle." + key.ToLowerInvariant();
-            Name = "Toggle";
+            Name = Strings.Get(Strings.Toggle, "Turn on or off");
         }
 
         public override ICommandResult Invoke()
@@ -204,7 +206,7 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
         public StartCommand()
         {
             Id = "an1uk.locklights.start";
-            Name = "Start LockLights";
+            Name = Strings.Get(Strings.Start, "Start LockLights");
         }
 
         public override ICommandResult Invoke()

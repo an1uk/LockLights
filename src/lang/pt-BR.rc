@@ -83,4 +83,7 @@ BEGIN
     347 "%s (não conectada)"
     348 "Tela integrada"
     349 "Mantém Caps, Num ou Scroll Lock ligado ou desligado. Se algo o alterar, o LockLights o restaura na hora."
+    350 "Não está em execução"
+    351 "Iniciar o LockLights"
+    352 "Ligar ou desligar"
 END

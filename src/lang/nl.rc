@@ -83,4 +83,7 @@ BEGIN
     347 "%s (niet aangesloten)"
     348 "Ingebouwd beeldscherm"
     349 "Houdt Caps, Num of Scroll Lock aan of uit. Als iets het verandert, zet LockLights het meteen terug."
+    350 "Niet actief"
+    351 "LockLights starten"
+    352 "In- of uitschakelen"
 END

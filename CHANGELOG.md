@@ -16,6 +16,8 @@ provenance for each version are on the
 - Taskbar indicators highlight softly under the mouse pointer.
 - **Struck through**: a new off look with a slash across the icon.
 - Settings: hovering over **Keep** explains what it does.
+- The Command Palette Dock add-on now uses LockLights' language (it reads
+  LockLights' own translations), with short names and On/Off.
 
 ## 1.5.2
 

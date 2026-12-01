@@ -42,7 +42,63 @@ internal static partial class Native
     [LibraryImport("kernel32.dll", EntryPoint = "GetPrivateProfileStringW", StringMarshalling = StringMarshalling.Utf16)]
     internal static unsafe partial uint GetPrivateProfileString(string section, string key, string def, char* buffer, uint size, string file);
 
+    [LibraryImport("user32.dll", EntryPoint = "GetPropW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial IntPtr GetProp(IntPtr hwnd, string name);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "LoadLibraryExW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial IntPtr LoadLibraryEx(string path, IntPtr reserved, uint flags);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool FreeLibrary(IntPtr module);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "FindResourceExW")]
+    internal static partial IntPtr FindResourceEx(IntPtr module, IntPtr type, IntPtr name, ushort language);
+
+    [LibraryImport("kernel32.dll")]
+    internal static partial IntPtr LoadResource(IntPtr module, IntPtr resource);
+
+    [LibraryImport("kernel32.dll")]
+    internal static partial IntPtr LockResource(IntPtr data);
+
+    [LibraryImport("kernel32.dll")]
+    internal static partial uint SizeofResource(IntPtr module, IntPtr resource);
+
     internal const uint ProcessQueryLimitedInformation = 0x1000;
+    internal const uint LoadLibraryAsDatafile = 0x2;
+    internal const uint LoadLibraryAsImageResource = 0x20;
+
+    /// <summary>String id from a module's string table in one language, or
+    /// null. String tables are blocks of 16 length-prefixed UTF-16 strings;
+    /// block n holds ids 16(n-1) to 16n-1.</summary>
+    internal static unsafe string? ResourceString(IntPtr module, uint id, ushort language)
+    {
+        IntPtr res = FindResourceEx(module, 6 /* RT_STRING */, (IntPtr)((id >> 4) + 1), language);
+        if (res == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        IntPtr data = LockResource(LoadResource(module, res));
+        uint size = SizeofResource(module, res) / 2;
+        if (data == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        char* p = (char*)data, end = p + size;
+        for (uint k = 0; k < (id & 15) && p < end; k++)
+        {
+            p += 1 + *p;
+        }
+
+        if (p >= end || p + 1 + *p > end || *p == 0)
+        {
+            return null;
+        }
+
+        return new string(p + 1, 0, *p);
+    }
 
     internal static unsafe string IniString(string file, string section, string key, string def)
     {

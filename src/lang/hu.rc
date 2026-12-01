@@ -84,4 +84,7 @@ BEGIN
     347 "%s (nincs csatlakoztatva)"
     348 "Beépített kijelző"
     349 "A Caps, Num vagy Scroll Lock bekapcsolva vagy kikapcsolva tartása. Ha bármi megváltoztatja, a LockLights azonnal visszaállítja."
+    350 "Nem fut"
+    351 "LockLights indítása"
+    352 "Be- vagy kikapcsolás"
 END

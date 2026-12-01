@@ -239,6 +239,7 @@ static void App_Exit(void)
     Band_Destroy();
     Dialog_Close();
     Osd_Close();
+    RemovePropW(g_hwnd, L"LockLights.Lang"); /* set in NotifyAddon */
     DestroyWindow(g_hwnd);
 }
 
@@ -531,8 +532,13 @@ static void ScheduleRefresh(void);
  * Without the add-on the event doesn't exist and this costs nothing. */
 #define ADDON_EVENT L"Local\\LockLights.Changed"
 
+#define LANG_PROP L"LockLights.Lang"
+
 static void NotifyAddon(void)
 {
+    /* The add-on reads LockLights' own translations from this exe, in the
+     * language in use here (so "Automatic" resolves the same way). */
+    SetPropW(g_hwnd, LANG_PROP, (HANDLE)(ULONG_PTR)Lang_Current());
     HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, ADDON_EVENT);
     if (e) { SetEvent(e); CloseHandle(e); }
 }

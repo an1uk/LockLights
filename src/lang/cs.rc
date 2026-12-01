@@ -83,4 +83,7 @@ BEGIN
     347 "%s (nepřipojeno)"
     348 "Vestavěný displej"
     349 "Drží Caps, Num nebo Scroll Lock zapnutý nebo vypnutý. Pokud ho cokoli změní, LockLights ho hned vrátí zpět."
+    350 "Není spuštěno"
+    351 "Spustit LockLights"
+    352 "Zapnout nebo vypnout"
 END

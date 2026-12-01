@@ -85,5 +85,8 @@ BEGIN
     347 "%s(연결 안 됨)"
     348 "내장 디스플레이"
     349 "Caps Lock, Num Lock 또는 Scroll Lock을 켜짐 또는 꺼짐으로 유지합니다. 무언가 바꾸면 LockLights가 즉시 되돌립니다."
+    350 "실행 중이 아님"
+    351 "LockLights 시작"
+    352 "켜기 또는 끄기"
     109 "가나"
 END

@@ -165,3 +165,8 @@
 #define IDS_BANDON_GONE     347   /* "%s (not connected)" */
 #define IDS_BANDON_BUILTIN  348   /* "Built-in display": a laptop's own screen */
 #define IDS_TIP_KEEP        349   /* tooltip on the Keep column */
+/* Used only by the Command Palette Dock add-on (dock/), which reads them
+ * from this exe's string tables. */
+#define IDS_DOCK_NOTRUNNING 350   /* "Not running" */
+#define IDS_DOCK_START      351   /* "Start LockLights" */
+#define IDS_DOCK_TOGGLE     352   /* "Turn on or off" */
