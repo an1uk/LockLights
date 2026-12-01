@@ -8,6 +8,7 @@
 #define CELL 150
 #define LEFT 150
 #define TOP  70
+#define COLS 7   /* 3 on looks + OFF_COUNT off looks */
 
 static const COLORREF ON  = RGB(0x2E, 0xA0, 0x43);
 static const COLORREF OFF = RGB(0x6E, 0x76, 0x81);
@@ -40,14 +41,14 @@ static int Blit(DWORD *canvas, int W, HICON ic, int s, COLORREF bg,
 int wmain(int argc, wchar_t **argv)
 {
     const wchar_t *cols[] = { L"On: Flat", L"On: Lit", L"On: Glow",
-                              L"Off: Flat", L"Off: Unlit", L"Off: Outline" };
+                              L"Off: Flat", L"Off: Unlit", L"Off: Outline", L"Off: Struck" };
     const COLORREF bars[]  = { RGB(0x20, 0x20, 0x20), RGB(0xEE, 0xEE, 0xEE) };
     const wchar_t *names[] = { L"Dark taskbar", L"Light taskbar" };
     /* One icon size (32 px, as at 200% scaling), magnified 3x. */
     enum { SIZES = 1 };
     const int sizes[SIZES] = { 32 }, zooms[SIZES] = { 3 };
     const int rowH = 32 * 3 + 40;
-    const int W = LEFT + 6 * CELL + 20, H = TOP + 2 * SIZES * rowH + 20;
+    const int W = LEFT + COLS * CELL + 20, H = TOP + 2 * SIZES * rowH + 20;
 
     HDC dc  = CreateCompatibleDC(NULL);
     HDC cdc = CreateCompatibleDC(NULL);
@@ -62,7 +63,7 @@ int wmain(int argc, wchar_t **argv)
                              CLEARTYPE_QUALITY, 0, L"Segoe UI");
     SelectObject(cdc, font);
     SetBkMode(cdc, TRANSPARENT);
-    for (int c = 0; c < 6; c++) TextOutW(cdc, LEFT + c * CELL, 30, cols[c], (int)wcslen(cols[c]));
+    for (int c = 0; c < COLS; c++) TextOutW(cdc, LEFT + c * CELL, 30, cols[c], (int)wcslen(cols[c]));
 
     int drawn = 0;
     for (int b = 0; b < 2; b++) {
@@ -78,7 +79,7 @@ int wmain(int argc, wchar_t **argv)
             swprintf(cap, 32, L"%d px", sizes[si]);
             TextOutW(cdc, 12, y0 + 56, cap, (int)wcslen(cap));
             GdiFlush();
-            for (int c = 0; c < 6; c++) {
+            for (int c = 0; c < COLS; c++) {
                 IconLook lk = { ON, OFF, TXT, c < 3 ? c : STYLE_FLAT,
                                 c < 3 ? OFF_FLAT : c - 3, b == 0, FALSE };
                 HICON on = NULL, off = NULL;
@@ -91,7 +92,7 @@ int wmain(int argc, wchar_t **argv)
         }
     }
     GdiFlush();
-    const int expected = 2 * SIZES * 6; /* 2 taskbars x sizes x 6 looks */
+    const int expected = 2 * SIZES * COLS; /* 2 taskbars x sizes x looks */
     if (drawn != expected) { fwprintf(stderr, L"only %d of %d icons rendered\n", drawn, expected); return 1; }
 
     const wchar_t *out = argc > 1 ? argv[1] : L"looks.bmp";
