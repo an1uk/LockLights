@@ -79,7 +79,10 @@ Filename: "{app}\LockLights.exe"; Parameters: "--startup"; Flags: nowait; Check:
 #ifdef HasDock
 ; Register the Dock add-on with Windows (as the user, no admin) so Command
 ; Palette finds it, or unregister it if the option was turned off.
-Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Add-AppxPackage -Register '{app}\Dock\AppxManifest.xml' -ForceUpdateFromAnyVersion"""; Flags: runhidden waituntilterminated; Tasks: dock
+; Command Palette keeps the add-on running, so without -ForceApplicationShutdown
+; Windows defers the update ("affected apps are still running") and the old
+; version stays in use. Command Palette restarts it straight away.
+Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Add-AppxPackage -Register '{app}\Dock\AppxManifest.xml' -ForceUpdateFromAnyVersion -ForceApplicationShutdown"""; Flags: runhidden waituntilterminated; Tasks: dock
 Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Get-AppxPackage an1uk.LockLightsDock | Remove-AppxPackage"""; Flags: runhidden waituntilterminated; Tasks: not dock
 #endif
 

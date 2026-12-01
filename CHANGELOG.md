@@ -5,6 +5,12 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- Installer: updating the Command Palette Dock add-on now takes effect at
+  once. Before, Windows put the update off while Command Palette was
+  running the add-on, so the old version stayed in use.
+
 ## 1.5.3
 
 - **Taskbar indicators on more screens**: a new **Show on** setting puts
