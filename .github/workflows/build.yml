@@ -71,12 +71,25 @@ jobs:
         shell: pwsh
         run: |
           $exe = 'build/x64/LockLights.exe'
-          Start-Process $exe
+          $p = Start-Process $exe -PassThru
           Start-Sleep 3
-          $p = Get-Process LockLights -ErrorAction Stop
+          $p.Refresh()
+          if ($p.HasExited) { throw 'LockLights exited during startup' }
           $ws = [math]::Round($p.WorkingSet64 / 1MB, 1)
           "Running; working set $ws MB"
           if ($ws -gt 20) { throw "Unexpected memory use: $ws MB" }
+          $usage = ./tools/measure-resources.ps1 -ProcessId $p.Id
+          $usage | ConvertTo-Json | Set-Content build/resource-usage.json
+          '### Startup and one minute idle' >> $env:GITHUB_STEP_SUMMARY
+          '~~~json' >> $env:GITHUB_STEP_SUMMARY
+          Get-Content build/resource-usage.json >> $env:GITHUB_STEP_SUMMARY
+          '~~~' >> $env:GITHUB_STEP_SUMMARY
+          if ($null -eq $usage.ProcessToFirstTrayMs) {
+            if (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $p.SessionId) {
+              throw 'Explorer is running but did not register an indicator'
+            }
+            'No interactive Explorer was available for tray timing.' >> $env:GITHUB_STEP_SUMMARY
+          }
           Start-Process $exe -ArgumentList '--exit' -Wait
           Start-Sleep 1
           if (Get-Process LockLights -ErrorAction SilentlyContinue) { throw '--exit did not close the app' }

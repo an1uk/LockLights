@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <strsafe.h>
 #include <stdio.h>
+#include "../src/resource.h"
 
 static HWND host, secondary, tasks, controller;
 static PROCESS_INFORMATION child;
@@ -52,6 +53,18 @@ static BOOL WaitForBand(HWND bar, BOOL visible)
     return FALSE;
 }
 
+static BOOL WaitForSurface(HWND dialog, const wchar_t *expected)
+{
+    wchar_t text[256] = L"";
+    for (int i = 0; i < 100; i++) {
+        SendDlgItemMessageW(dialog, IDC_SURFACE, WM_GETTEXT, ARRAYSIZE(text), (LPARAM)text);
+        if (wcsstr(text, L"GitHub edition") && wcsstr(text, expected)) return TRUE;
+        Pump(30);
+    }
+    fwprintf(stderr, L"Expected surface '%ls', got '%ls'\n", expected, text);
+    return FALSE;
+}
+
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Line %d failed (Windows error %lu)\n", __LINE__, GetLastError()); goto done; } } while (0)
 
 int wmain(int argc, wchar_t **argv)
@@ -67,6 +80,7 @@ int wmain(int argc, wchar_t **argv)
     CHECK(SUCCEEDED(StringCchPrintfW(ini, ARRAYSIZE(ini), L"%s\\LockLights", argv[2])));
     CHECK(CreateDirectoryW(ini, NULL));
     CHECK(SUCCEEDED(StringCchCatW(ini, ARRAYSIZE(ini), L"\\LockLights.ini")));
+    CHECK(WritePrivateProfileStringW(L"General", L"Language", L"en", ini));
     CHECK(WritePrivateProfileStringW(L"General", L"TaskbarBand", L"1", ini));
     CHECK(WritePrivateProfileStringW(L"General", L"TaskbarBandOn", L"All", ini));
     CHECK(WritePrivateProfileStringW(L"General", L"CheckForUpdates", L"0", ini));
@@ -78,10 +92,18 @@ int wmain(int argc, wchar_t **argv)
     }
     CHECK(controller);
     Pump(450);
+    CHECK(!GetPropW(controller, L"LockLights.FirstTrayMsPlusOne"));
+    SendMessageW(controller, WM_APP + 2, 0, 0);
+    HWND dialog = FindWindowW(L"#32770", NULL);
+    CHECK(dialog && WaitForSurface(dialog, L"Waiting for the Windows taskbar"));
     CHECK(MakeTaskbar());
     CHECK(WaitForBand(host, TRUE));
+    CHECK(WaitForSurface(dialog, L"Labels beside the clock"));
+    UINT_PTR registered = (UINT_PTR)GetPropW(controller, L"LockLights.FirstTrayMsPlusOne");
+    CHECK(registered >= 450);
     MoveWindow(tasks, 0, 0, 808, 48, TRUE);
     CHECK(WaitForBand(host, FALSE));
+    CHECK(WaitForSurface(dialog, L"Tray icons while taskbar labels are unavailable"));
     MoveWindow(tasks, 0, 0, 430, 48, TRUE);
     NotifyWinEvent(EVENT_OBJECT_LOCATIONCHANGE, tasks, OBJID_WINDOW, CHILDID_SELF);
     PostMessageW(FindWindowW(L"LockLightsBandCtl", NULL), RegisterWindowMessageW(L"SHELLHOOK"),
@@ -111,6 +133,7 @@ int wmain(int argc, wchar_t **argv)
         PostMessageW(controller, WM_DISPLAYCHANGE, 0, 0);
         CHECK(WaitForBand(host, TRUE));
     }
+    CHECK((UINT_PTR)GetPropW(controller, L"LockLights.FirstTrayMsPlusOne") == registered);
     CHECK(GetPrivateProfileIntW(L"General", L"TaskbarBand", 0, ini) == 1);
     puts("Late taskbar, crowding, shell replacement and secondary taskbar reconnection passed");
     result = 0;

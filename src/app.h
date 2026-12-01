@@ -78,5 +78,6 @@ void Dialog_Show(void);
 void Dialog_StartMinimized(void);
 BOOL Dialog_HandleMessage(MSG *msg);
 void Dialog_UpdateStatus(void);
+UINT App_SurfaceStatus(void);
 void App_StatusText(wchar_t *text, size_t count, BOOL compact);
 void Dialog_Close(void);

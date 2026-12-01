@@ -58,7 +58,7 @@ void Locks_Toggle(int i)
     Locks_Press(i);
 }
 
-void Locks_Press(int i)
+BOOL Locks_Press(int i)
 {
     UINT vk = LOCKS[i].vk;
     INPUT in[2];
@@ -72,5 +72,5 @@ void Locks_Press(int i)
         in[0].ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
     in[1] = in[0];
     in[1].ki.dwFlags |= KEYEVENTF_KEYUP;
-    SendInput(2, in, sizeof(INPUT));
+    return SendInput(2, in, sizeof(INPUT)) == 2;
 }

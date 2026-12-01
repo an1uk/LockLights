@@ -18,6 +18,7 @@ enum { BANDON_MAIN, BANDON_ALL, BANDON_MONITOR, BANDON_COUNT };
 typedef struct {
     BOOL     show;
     BOOL     hideOff;         /* only show the icon while the lock is on */
+    BOOL     speak;           /* announce changes to this lock */
     int      keep;            /* KEEP_*; only for locks with canKeep      */
     COLORREF color;           /* own "on" colour, or CLR_INVALID for the
                                  shared one                               */
@@ -34,6 +35,7 @@ typedef struct {
     BOOL     clickToggle; /* clicking an icon toggles its lock          */
     BOOL     popup;       /* brief on-screen pop-up when a lock changes */
     int      popupPos;    /* POS_*: where the pop-up appears            */
+    BOOL     popupActiveWindow; /* otherwise use the pointer monitor */
     BOOL     combine;     /* all indicators in one tray icon            */
     BOOL     taskbarBand; /* experimental: indicators on the taskbar    */
     BOOL     taskButton;  /* Store: keep a Settings button on the taskbar */

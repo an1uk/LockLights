@@ -63,6 +63,11 @@
 #define IDC_STATUS        1136
 #define IDC_STATUS_LABEL  1137
 #define IDC_TASKBUTTON    1138
+#define IDC_SURFACE       1139
+#define IDC_POPUP_ACTIVE  1140
+#define IDC_TEST_POPUP    1141
+#define IDC_SPEAK_LABEL   1142
+#define IDC_SPEAK_BASE    1150   /* + lock index */
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -185,3 +190,15 @@
 #define IDS_TIP_COMBINE     357
 #define IDS_TIP_DISPLAY     358
 #define IDS_TRAY_GUIDE      359
+#define IDS_GITHUB_EDITION  360
+#define IDS_STORE_EDITION   361
+#define IDS_TRAY_ACTIVE     362
+#define IDS_BAND_ACTIVE     363
+#define IDS_BAND_FALLBACK   364
+#define IDS_SHELL_WAIT      365
+#define IDS_BUTTON_ACTIVE   366
+#define IDS_KEEP_WANTS_ON   367
+#define IDS_KEEP_WANTS_OFF  368
+#define IDS_POPUP_ACTIVE    369
+#define IDS_TEST_POPUP      370
+#define IDS_SPEAK_CHANGES   371

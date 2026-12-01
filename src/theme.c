@@ -41,7 +41,7 @@ BOOL Theme_IsDark(void)
 {
     if (App_HighContrast()) return FALSE;
 #ifdef LOCKLIGHTS_FORCE_DARK
-    return TRUE; /* test builds only: preview dark mode without changing Windows */
+    return LOCKLIGHTS_FORCE_DARK != 0; /* preview either theme without changing Windows */
 #endif
     DWORD light = 1, size = sizeof light;
     RegGetValueW(HKEY_CURRENT_USER,

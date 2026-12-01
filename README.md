@@ -28,10 +28,10 @@ without lock lights.
   if you like
 - **Click an icon to toggle its lock** (optional), which is handy on
   laptops with no Num or Scroll Lock key
-- **Keep a lock on or off**: for example Num Lock always on or Caps Lock
-  always off; LockLights switches it straight back if it changes
+- **Keep a lock on or off.** LockLights asks Windows to restore your choice when the lock changes. Settings shows the observed state and any outstanding request.
 - **Hide when off** per lock, or **combine all locks into one icon**
-- **Optional pop-up** ("Caps Lock On") when a lock changes, at the top, a third or two thirds down, the centre or the bottom of the screen
+- **Optional pop-up.** Choose a position on the screen containing the pointer or the active window. **Test pop-up** previews the current choices without toggling a key or taking focus.
+- **Spoken changes.** Select individual keys under **Speak changes to these locks** to hear their states as you type. Speech is off by default and uses the Windows speech voice. Rapid changes are grouped into one announcement of the latest states.
 - **Follows Windows**: light/dark mode, accent-coloured taskbar,
   high-contrast themes and display scaling
 - **24 languages**, picked automatically from your Windows language list,
@@ -70,6 +70,8 @@ On Windows 10, use **Notification area → Select which icons appear on the task
 Windows also lets you drag icons out of the **^** menu.
 
 ## Indicators on the taskbar
+
+Settings identifies the running edition and shows where its indicators are currently available.
 
 The GitHub installer and portable editions offer **Show indicators on the taskbar
 (experimental)** under **Behaviour**. The indicators show words such as “Caps On”
@@ -112,7 +114,7 @@ Right-click an icon for **Settings**, **Check for updates**, **About** and
 Open it from Start to show Settings. **Current state** gives each lock’s
 actual state in words. **Keep (?)** opens help with a click or with Tab
 and Enter. **Not held** lets the key change normally. You can also open
-Windows’ Toggle Keys sound setting here.
+Windows’ Toggle Keys sound setting here. [Light Settings screenshot](docs/images/settings-light.png) · [Dark Settings screenshot](docs/images/settings-dark.png)
 
 Use **Win+B** to enter the notification area and the arrow keys to find
 LockLights. Open its menu with **Shift+F10**. Each selected lock has a
@@ -176,6 +178,16 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Arch x64   # or arm64
 `tests\run-tests.ps1` runs the unit tests. More in
 [docs/design.md](docs/design.md) (how it works) and
 [docs/publishing.md](docs/publishing.md) (releases, Scoop, winget, signing).
+
+### Measuring startup and idle use
+
+With this build running after a normal Windows sign-in, run the following from the repository in PowerShell.
+
+```powershell
+.\tools\measure-resources.ps1 -ProcessId (Get-Process LockLights).Id -SignIn
+```
+
+`SessionLogonToProcessMs` includes the time Windows took to launch LockLights. This measures automatic startup only if Windows launched that process at sign-in. `ProcessToFirstTrayMs` ends when Explorer accepts the first icon, including any retries. Windows controls when the icon appears on screen. A blank value means no registration was observed. The probe also reports elapsed CPU time and samples private bytes and working set for one minute. CI records the same app measurements in the **build** workflow summary.
 
 ## Support
 
