@@ -31,7 +31,7 @@ without lock lights.
 - **Keep a lock on or off.** LockLights asks Windows to restore your choice when the lock changes. Settings shows the observed state and any outstanding request.
 - **Hide when off** per lock, or **combine all locks into one icon**
 - **Optional pop-up.** Choose a position on the screen containing the pointer or the active window. **Test pop-up** previews the current choices without toggling a key or taking focus.
-- **Spoken changes.** Select individual keys under **Speak changes to these locks** to hear their states as you type. Speech is off by default and uses the Windows speech voice. Rapid changes are grouped into one announcement of the latest states.
+- **Spoken changes.** Under **Speak changes to these locks**, select keys and press **Apply** or **OK**. **Test voice** reads a current lock state immediately. Speech is off by default and uses a Windows text-to-speech voice and your sound output. Narrator and Toggle Keys can both stay off. If speech is unavailable, Settings links to the relevant Windows settings.
 - **Follows Windows**: light/dark mode, accent-coloured taskbar,
   high-contrast themes and display scaling
 - **24 languages**, picked automatically from your Windows language list,

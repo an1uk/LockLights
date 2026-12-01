@@ -113,4 +113,10 @@ BEGIN
     369 "Mostra l’avviso sullo schermo della finestra attiva"
     370 "Prova avviso"
     371 "Annuncia i cambiamenti di questi tasti"
+    372 "Scegli i tasti e premi Applica o OK. La voce di Windows funziona anche con l’Assistente vocale disattivato."
+    373 "Aggiungi una voce di sintesi vocale in Windows per attivare gli annunci."
+    374 "Controlla l’uscita audio e il volume, quindi prova di nuovo la voce."
+    375 "Prova voce"
+    376 "Impostazioni vocali di Windows"
+    377 "Impostazioni audio di Windows"
 END

@@ -37,6 +37,7 @@ static COLORREF g_custom[16];
 static HFONT    g_headingFont;
 static IAccPropServices *g_acc;
 static BOOL g_comInitialized, g_fitOnRestore;
+static BOOL g_soundHelp, g_recheckSpeech;
 
 /* ---- shared helpers ------------------------------------------------------ */
 
@@ -311,6 +312,7 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_LBL_OFFLABEL, IDS_COL_OFF }, { IDC_LBL_HIDE, IDS_COL_HIDE },
     { IDC_LBL_COLOR, IDS_COL_COLOR }, { IDC_STATUS_LABEL, IDS_STATUS },
     { IDC_TASKBUTTON, IDS_TASKBUTTON }, { IDC_SPEAK_LABEL, IDS_SPEAK_CHANGES },
+    { IDC_TEST_VOICE, IDS_TEST_VOICE },
     { IDC_POPUP_ACTIVE, IDS_POPUP_ACTIVE }, { IDC_TEST_POPUP, IDS_TEST_POPUP },
     { IDC_LBL_ON, IDS_LBL_ON }, { IDC_LBL_OFF, IDS_LBL_OFF }, { IDC_LBL_TEXT, IDS_LBL_TEXT },
     { IDC_PRESETS, IDS_BTN_PRESETS },
@@ -446,6 +448,27 @@ void Dialog_UpdateStatus(void)
     } else StringCchCopyW(text, ARRAYSIZE(text), App_Str(IDS_DLG_TITLE));
     GetWindowTextW(g_dlg, current, ARRAYSIZE(current));
     if (lstrcmpW(text, current)) SetWindowTextW(g_dlg, text);
+}
+
+static SpeechAvailability UpdateSpeechControls(HWND d, BOOL playbackFailed)
+{
+    SpeechAvailability availability = App_CheckSpeech();
+    g_soundHelp = availability == SPEECH_NO_OUTPUT || (availability == SPEECH_READY && playbackFailed);
+    UINT hint = availability == SPEECH_NO_VOICE ? IDS_SPEECH_NO_VOICE :
+                g_soundHelp ? IDS_SPEECH_OUTPUT : IDS_SPEECH_HINT;
+    SetDlgItemTextW(d, IDC_SPEECH_HINT, App_Str(hint));
+    SetLinkText(d, IDC_SPEECH_SETTINGS, NULL, App_Str(g_soundHelp ? IDS_SOUND_SETTINGS : IDS_SPEECH_SETTINGS));
+    for (int i = 0; i < LOCK_COUNT; i++) {
+        EnableWindow(GetDlgItem(d, IDC_SPEAK_BASE + i), availability == SPEECH_READY);
+        Describe(d, IDC_SPEAK_BASE + i, PROPID_ACC_DESCRIPTION, App_Str(hint));
+    }
+    Describe(d, IDC_TEST_VOICE, PROPID_ACC_DESCRIPTION, App_Str(hint));
+    return availability;
+}
+
+void Dialog_SpeechFailed(void)
+{
+    if (g_dlg && !IsIconic(g_dlg)) UpdateSpeechControls(g_dlg, TRUE);
 }
 
 static void SetSettingsText(HWND d)
@@ -667,6 +690,7 @@ static BOOL Apply(HWND d)
     if (langChanged) {
         /* Switch the open window to the new language straight away. */
         SetSettingsText(d);
+        UpdateSpeechControls(d, FALSE);
         Theme_ApplyDialog(d);
     }
     LoadControls(d, &g_edit, Autostart_IsEnabled()); /* show sanitised values */
@@ -953,6 +977,8 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
                 SendDlgItemMessageW(d, IDC_HDR_BASE + k, WM_SETFONT, (WPARAM)g_headingFont, TRUE);
         SetSettingsText(d);
         LoadControls(d, &g_edit, Autostart_IsEnabled());
+        g_recheckSpeech = FALSE;
+        if (!lp) UpdateSpeechControls(d, FALSE);
         Theme_ApplyDialog(d);
         g_fitOnRestore = lp != 0;
         if (!lp) FitDialog(d);
@@ -963,6 +989,13 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (wp == SIZE_RESTORED && g_fitOnRestore) {
             g_fitOnRestore = FALSE;
             FitDialog(d);
+            UpdateSpeechControls(d, FALSE);
+        }
+        break;
+    case WM_ACTIVATE:
+        if (LOWORD(wp) != WA_INACTIVE && !HIWORD(wp) && g_recheckSpeech) {
+            g_recheckSpeech = FALSE;
+            UpdateSpeechControls(d, FALSE);
         }
         break;
     case WM_HELP: {
@@ -1016,6 +1049,12 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
                 SettingsHelp(d, IDS_TRAY_GUIDE, IDS_TRAY_SETTINGS);
             return TRUE;
         }
+        if (nh->idFrom == IDC_SPEECH_SETTINGS) {
+            g_recheckSpeech = TRUE;
+            ShellExecuteW(d, L"open", g_soundHelp ? L"ms-settings:sound" : L"ms-settings:speech",
+                          NULL, NULL, SW_SHOWNORMAL);
+            return TRUE;
+        }
         if (nh->idFrom == IDC_TOGGLEKEYS) {
             /* Windows' own Toggle Keys setting (Accessibility > Keyboard)
              * plays a sound for Caps, Num and Scroll Lock. */
@@ -1056,6 +1095,19 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_TEST_POPUP:
             ReadControls(d);
             Osd_Show(0, TRUE, &g_edit, TRUE);
+            return TRUE;
+        case IDC_TEST_VOICE:
+            if (UpdateSpeechControls(d, FALSE) == SPEECH_READY) {
+                int lock = 0;
+                for (int i = 0; i < LOCK_COUNT; i++) {
+                    if (Checked(d, IDC_SPEAK_BASE + i)) { lock = i; break; }
+                }
+                /* A successful submission can still go to muted headphones
+                 * or the wrong device. Keep sound settings within reach. */
+                g_soundHelp = TRUE;
+                SetLinkText(d, IDC_SPEECH_SETTINGS, NULL, App_Str(IDS_SOUND_SETTINGS));
+                App_TestVoice(lock);
+            }
             return TRUE;
         case IDC_TASKBARBAND:
             if (code == BN_CLICKED) {

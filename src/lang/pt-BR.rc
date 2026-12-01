@@ -105,4 +105,10 @@ BEGIN
     369 "Mostrar o aviso na tela da janela ativa"
     370 "Testar aviso"
     371 "Anunciar mudanças nestas teclas"
+    372 "Selecione as teclas e clique em Aplicar ou OK. A voz do Windows funciona mesmo com o Narrador desativado."
+    373 "Adicione uma voz de conversão de texto em fala no Windows para ativar os avisos."
+    374 "Verifique a saída de áudio e o volume e teste a voz novamente."
+    375 "Testar voz"
+    376 "Configurações de fala do Windows"
+    377 "Configurações de som do Windows"
 END

@@ -106,4 +106,10 @@ BEGIN
     369 "Értesítés az aktív ablak képernyőjén"
     370 "Értesítés kipróbálása"
     371 "Ezen billentyűk változásainak felolvasása"
+    372 "Válassza ki a billentyűket, majd kattintson az Alkalmaz vagy az OK gombra. A Windows beszédhangja kikapcsolt Narrátor mellett is működik."
+    373 "A bemondásokhoz adjon hozzá egy szövegfelolvasó hangot a Windowsban."
+    374 "Ellenőrizze a hangkimenetet és a hangerőt, majd próbálja ki újra a hangot."
+    375 "Hang kipróbálása"
+    376 "A Windows beszédbeállításai"
+    377 "A Windows hangbeállításai"
 END

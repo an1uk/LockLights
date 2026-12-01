@@ -26,7 +26,6 @@
 #include "app.h"
 #include "icons.h"
 #include "osd.h"
-#include "speech.h"
 #include "lang.h"
 #include "theme.h"
 #include "update.h"
@@ -53,6 +52,7 @@
 #define TIMER_UPDATE  4   /* is a weekly update check due? (only if enabled)   */
 
 #define TIMER_SPEAK   5   /* coalesce rapid changes into one spoken update */
+#define TIMER_SPEECH_END 6 /* active only until Windows finishes speaking */
 #define REFRESH_DELAY_MS   30
 #define RETRY_MAX          30
 #define POLL_MS            1000
@@ -699,6 +699,26 @@ static void CALLBACK ForegroundChanged(HWINEVENTHOOK hook, DWORD event, HWND hwn
     ScheduleRefresh();
 }
 
+SpeechAvailability App_CheckSpeech(void)
+{
+    return Speech_Check();
+}
+
+static void Say(const wchar_t *text)
+{
+    if (FAILED(Speech_Say(text))) {
+        KillTimer(g_hwnd, TIMER_SPEECH_END);
+        Dialog_SpeechFailed();
+    } else SetTimer(g_hwnd, TIMER_SPEECH_END, 400, NULL);
+}
+
+void App_TestVoice(int lock)
+{
+    wchar_t text[96];
+    Lang_LockState(text, ARRAYSIZE(text), IDS_OSD_FMT, Locks_Name(lock), g_state[lock]);
+    Say(text);
+}
+
 static void SpeakChanges(void)
 {
     wchar_t text[512] = L"";
@@ -710,7 +730,7 @@ static void SpeakChanges(void)
         StringCchCatW(text, ARRAYSIZE(text), line);
     }
     g_speechPending = 0;
-    if (*text) Speech_Say(text);
+    if (*text) Say(text);
 }
 
 UINT App_SurfaceStatus(void)
@@ -773,6 +793,7 @@ int App_Apply(const Settings *s, BOOL autostart)
     if (lstrcmpiW(s->lang, g_settings.lang) != 0) Lang_Set(s->lang);
     g_settings = *s;
     KillTimer(g_hwnd, TIMER_SPEAK);
+    KillTimer(g_hwnd, TIMER_SPEECH_END);
     g_speechPending = 0;
     Speech_Close();
     BOOL startupOk = autostart == Autostart_IsEnabled() || Autostart_Set(autostart);
@@ -891,6 +912,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         } else if (wp == TIMER_SPEAK) {
             KillTimer(hwnd, TIMER_SPEAK);
             SpeakChanges();
+        } else if (wp == TIMER_SPEECH_END) {
+            HRESULT hr = Speech_Finish();
+            if (hr != S_FALSE) KillTimer(hwnd, TIMER_SPEECH_END);
+            if (FAILED(hr)) Dialog_SpeechFailed();
         } else if (wp == TIMER_POLL) {
             Refresh(FALSE);
         } else if (!STORE_EDITION && wp == TIMER_UPDATE) {

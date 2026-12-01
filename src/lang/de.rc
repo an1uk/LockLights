@@ -112,4 +112,10 @@ BEGIN
     369 "Einblendung auf dem Bildschirm des aktiven Fensters"
     370 "Einblendung testen"
     371 "Änderungen dieser Feststelltasten ansagen"
+    372 "Tasten auswählen und auf Übernehmen oder OK klicken. Die Windows-Sprachausgabe für Text funktioniert auch bei ausgeschaltetem Narrator."
+    373 "Fügen Sie in Windows eine Text-zu-Sprache-Stimme hinzu, um Ansagen zu aktivieren."
+    374 "Prüfen Sie Audioausgabe und Lautstärke und testen Sie die Stimme erneut."
+    375 "Stimme testen"
+    376 "Windows-Spracheinstellungen für die Sprachausgabe"
+    377 "Windows-Soundeinstellungen"
 END

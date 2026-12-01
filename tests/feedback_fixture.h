@@ -15,14 +15,29 @@ static BOOL FixturePress(int lock)
     return FALSE;
 }
 
-static void FixtureSay(const wchar_t *text)
+static SpeechAvailability FixtureCheckSpeech(void)
+{
+    HWND window = FindWindowW(WND_CLASS, NULL);
+    return (SpeechAvailability)(UINT_PTR)GetPropW(window, L"LockLights.TestSpeechAvailability");
+}
+
+static HRESULT FixtureSay(const wchar_t *text)
 {
     HWND window = FindWindowW(WND_CLASS, NULL);
     UINT_PTR count = (UINT_PTR)GetPropW(window, L"LockLights.TestSpeechCount");
     SetWindowTextW(window, text);
     SetPropW(window, L"LockLights.TestSpeechCount", (HANDLE)(count + 1));
+    return S_OK;
+}
+
+static HRESULT FixtureFinish(void)
+{
+    HWND window = FindWindowW(WND_CLASS, NULL);
+    return GetPropW(window, L"LockLights.TestPlaybackError") ? E_FAIL : S_OK;
 }
 
 #define Locks_Read  FixtureRead
 #define Locks_Press FixturePress
 #define Speech_Say  FixtureSay
+#define Speech_Check FixtureCheckSpeech
+#define Speech_Finish FixtureFinish

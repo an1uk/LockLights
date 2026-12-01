@@ -105,4 +105,10 @@ BEGIN
     369 "Pokaż powiadomienie na ekranie aktywnego okna"
     370 "Testuj powiadomienie"
     371 "Odczytuj zmiany tych klawiszy"
+    372 "Wybierz klawisze i kliknij Zastosuj lub OK. Synteza mowy systemu Windows działa także przy wyłączonym Narratorze."
+    373 "Dodaj w systemie Windows głos zamiany tekstu na mowę, aby włączyć komunikaty."
+    374 "Sprawdź wyjście dźwięku i głośność, a następnie ponownie przetestuj głos."
+    375 "Testuj głos"
+    376 "Ustawienia mowy systemu Windows"
+    377 "Ustawienia dźwięku systemu Windows"
 END

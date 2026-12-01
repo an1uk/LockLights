@@ -67,6 +67,9 @@
 #define IDC_POPUP_ACTIVE  1140
 #define IDC_TEST_POPUP    1141
 #define IDC_SPEAK_LABEL   1142
+#define IDC_SPEECH_HINT   1143
+#define IDC_TEST_VOICE    1144
+#define IDC_SPEECH_SETTINGS 1145
 #define IDC_SPEAK_BASE    1150   /* + lock index */
 
 /* About window. */
@@ -202,3 +205,9 @@
 #define IDS_POPUP_ACTIVE    369
 #define IDS_TEST_POPUP      370
 #define IDS_SPEAK_CHANGES   371
+#define IDS_SPEECH_HINT     372
+#define IDS_SPEECH_NO_VOICE 373
+#define IDS_SPEECH_OUTPUT   374
+#define IDS_TEST_VOICE      375
+#define IDS_SPEECH_SETTINGS 376
+#define IDS_SOUND_SETTINGS  377

@@ -114,6 +114,17 @@ begin
                                'AllowDevelopmentWithoutDevLicense', V) and (V = 1);
 end;
 
+function PreviousDockSelected: Boolean;
+var
+  Tasks: String;
+begin
+  { Inno records task names for earlier releases too. Files can still be
+    present after the user deselects the add-on. }
+  Result := RegQueryStringValue(HKCU,
+    ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'),
+    'Inno Setup: Selected Tasks', Tasks) and (Pos(',dock,', ',' + Tasks + ',') > 0);
+end;
+
 { Command Palette keeps the add-on running from the Dock folder, which would
   stop its files being replaced: close it first (Command Palette starts it
   again once the new version is registered). }
@@ -127,8 +138,8 @@ begin
          ewWaitUntilTerminated, Code);
 end;
 
-{ When the Dock option is ticked, explain who it's for, offer PowerToys if
-  it's missing, and untick it where Windows wouldn't accept it. }
+{ Explain the opt-in on an interactive first installation. Inno restores the
+  tasks from earlier versions and calls this handler even during /SILENT. }
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   Code: Integer;
@@ -138,12 +149,20 @@ begin
 
   if not DeveloperModeOn then
   begin
-    MsgBox(CustomMessage('DockNeedsDevMode'), mbInformation, MB_OK);
+    { Keep a configured Dock during an update. Deselecting its task would
+      also run the unregistration step. }
+    if PreviousDockSelected then Exit;
     WizardSelectTasks('!dock');
-    Result := False;   { stay on the page so the change is visible }
+    if WizardSilent then
+      Log('Skipping new Dock add-on: Windows Developer Mode is off.')
+    else begin
+      MsgBox(CustomMessage('DockNeedsDevMode'), mbInformation, MB_OK);
+      Result := False;
+    end;
     Exit;
   end;
 
+  if WizardSilent or (WizardForm.PrevAppDir <> '') then Exit;
   if MsgBox(CustomMessage('DockNote'), mbInformation, MB_OKCANCEL) <> IDOK then
   begin
     Result := False;   { back to the options }

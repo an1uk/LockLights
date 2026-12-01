@@ -105,4 +105,10 @@ BEGIN
     369 "Näytä ilmoitus aktiivisen ikkunan näytöllä"
     370 "Testaa ilmoitusta"
     371 "Lue näiden lukitusnäppäinten muutokset ääneen"
+    372 "Valitse näppäimet ja paina Käytä tai OK. Windowsin puheääni toimii myös Lukijan ollessa pois käytöstä."
+    373 "Ota ilmoitukset käyttöön lisäämällä Windowsiin tekstin puheeksi lukeva ääni."
+    374 "Tarkista äänilähtö ja äänenvoimakkuus ja testaa puheääni uudelleen."
+    375 "Testaa puheääntä"
+    376 "Windowsin puheasetukset"
+    377 "Windowsin ääniasetukset"
 END

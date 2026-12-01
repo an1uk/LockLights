@@ -42,7 +42,7 @@ END
  * captions here are placeholders. Sections use bold headings rather than
  * group boxes: a group box's caption can't be recoloured in dark mode.
  * Controls are sized with room for longer translations. */
-IDD_SETTINGS DIALOGEX 0, 0, 570, 320
+IDD_SETTINGS DIALOGEX 0, 0, 570, 361
 #ifndef LOCKLIGHTS_STORE
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 #else
@@ -121,9 +121,12 @@ BEGIN
     AUTOCHECKBOX    "", 1152, 136, 278, 66, 10
     AUTOCHECKBOX    "", 1153, 204, 278, 62, 10
     AUTOCHECKBOX    "", 1154, 269, 278, 57, 10
+    LTEXT           "", IDC_SPEECH_HINT, 12, 291, 314, 23
+    PUSHBUTTON      "Test voice", IDC_TEST_VOICE, 12, 315, 83, 14
+    CONTROL         "<a>Windows speech settings</a>", IDC_SPEECH_SETTINGS, "SysLink", WS_TABSTOP, 101, 316, 225, 15
 
     /* Divider between the columns (drawn in a theme-aware colour). */
-    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 282
+    CONTROL         "", IDC_DIVIDER, "Static", SS_OWNERDRAW, 332, 8, 3, 323
 
     /* ---- right column: behaviour and preview ----
      * Checkboxes may wrap to two lines in longer translations. */
@@ -153,12 +156,12 @@ BEGIN
     CONTROL         "", IDC_PREVIEW, "Static", SS_OWNERDRAW, 346, 233, 217, 34
 
     /* ---- bottom ---- */
-    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 291, 556, 3
-    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 302, 150, 10
-    PUSHBUTTON      "&Reset defaults", IDC_RESET, 346, 299, 70, 14
-    DEFPUSHBUTTON   "OK", IDOK, 420, 299, 46, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 469, 299, 46, 14
-    PUSHBUTTON      "&Apply", IDC_APPLY, 518, 299, 45, 14
+    CONTROL         "", IDC_DIVIDER2, "Static", SS_OWNERDRAW, 7, 332, 556, 3
+    CONTROL         "<a>About LockLights</a>", IDC_ABOUT, "SysLink", WS_TABSTOP, 7, 343, 150, 10
+    PUSHBUTTON      "&Reset defaults", IDC_RESET, 346, 340, 70, 14
+    DEFPUSHBUTTON   "OK", IDOK, 420, 340, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 469, 340, 46, 14
+    PUSHBUTTON      "&Apply", IDC_APPLY, 518, 340, 45, 14
 END
 
 /* ---- about window -------------------------------------------------------

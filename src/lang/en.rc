@@ -124,4 +124,10 @@ BEGIN
     369 "Show pop-up on the active window’s screen"
     370 "Test pop-up"
     371 "Speak changes to these locks"
+    372 "Select keys and press Apply or OK. Speech uses a Windows text-to-speech voice, even with Narrator off."
+    373 "Add a Windows text-to-speech voice to enable announcements."
+    374 "Check your sound output and volume, then test the voice again."
+    375 "Test voice"
+    376 "Windows speech settings"
+    377 "Windows sound settings"
 END

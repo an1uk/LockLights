@@ -104,4 +104,10 @@ BEGIN
     369 "Visa meddelandet på det aktiva fönstrets skärm"
     370 "Testa meddelandet"
     371 "Läs upp ändringar för dessa låstangenter"
+    372 "Välj tangenter och tryck på Verkställ eller OK. Windows talsyntes fungerar även när Skärmläsaren är avstängd."
+    373 "Lägg till en talsyntesröst i Windows för att aktivera uppläsning."
+    374 "Kontrollera ljudutgången och volymen och testa rösten igen."
+    375 "Testa rösten"
+    376 "Talinställningar i Windows"
+    377 "Ljudinställningar i Windows"
 END
