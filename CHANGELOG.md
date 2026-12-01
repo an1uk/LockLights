@@ -5,7 +5,7 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.5.3
 
 - **Taskbar indicators on more screens**: a new **Show on** setting puts
   them on the main taskbar, all taskbars, or one chosen screen's taskbar.
