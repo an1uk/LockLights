@@ -2,6 +2,7 @@
 
 [![build](https://github.com/an1uk/LockLights/actions/workflows/build.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/build.yml)
 [![CodeQL](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml/badge.svg)](https://github.com/an1uk/LockLights/actions/workflows/codeql.yml)
+[![SonarQube Cloud quality gate](https://sonarcloud.io/api/project_badges/measure?project=an1uk_LockLights&metric=alert_status)](https://sonarcloud.io/summary/overall?id=an1uk_LockLights&branch=main)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/an1uk/LockLights/badge)](https://scorecard.dev/viewer/?uri=github.com/an1uk/LockLights)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17341/badge)](https://www.bestpractices.dev/projects/17341)
 [![OpenSSF Baseline Level 1](https://www.bestpractices.dev/projects/17341/baseline)](https://www.bestpractices.dev/en/projects/17341/baseline-1)
