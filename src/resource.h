@@ -1,10 +1,10 @@
 #pragma once
 
 #define APP_VER_MAJOR   1
-#define APP_VER_MINOR   5
-#define APP_VER_PATCH   5
+#define APP_VER_MINOR   6
+#define APP_VER_PATCH   0
 #ifndef APP_VERSION     /* test builds may override, e.g. to exercise updates */
-#define APP_VERSION     "1.5.5"
+#define APP_VERSION     "1.6.0"
 #endif
 
 #define IDI_APP         1
