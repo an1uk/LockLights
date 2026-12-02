@@ -496,16 +496,30 @@ static BOOL CALLBACK ClearAnnotations(HWND h, LPARAM unused)
     return TRUE;
 }
 
+/* A translated template with one "%s" filled in (e.g. "Default: %s").
+ * Substituted by hand, never passed to a printf-style format, so a
+ * translation's stray "%" codes can't read arguments that aren't there. */
+static void FillTemplate(wchar_t *out, size_t cch, const wchar_t *tmpl, const wchar_t *arg)
+{
+    const wchar_t *mark = wcsstr(tmpl, L"%s");
+    if (!mark) { StringCchCopyW(out, cch, tmpl); return; }
+    StringCchCopyNW(out, cch, tmpl, (size_t)(mark - tmpl));
+    StringCchCatW(out, cch, arg);
+    StringCchCatW(out, cch, mark + 2);
+}
+
 /* A field label as an accessible name: without its mnemonic ("&I" or
  * "(&I)") or a trailing colon. */
 static void PlainLabel(const wchar_t *label, wchar_t *out, size_t cch)
 {
-    size_t n = 0;
-    for (const wchar_t *p = label; *p && n + 1 < cch; p++) {
-        if (p[0] == L'(' && p[1] == L'&' && p[2] && p[3] == L')') { p += 3; continue; }
-        if (*p == L'&' && p[1] != L'&') continue;
-        if (*p == L'&') p++;
-        out[n++] = *p;
+    size_t n = 0, i = 0;
+    while (label[i] && n + 1 < cch) {
+        const wchar_t *p = label + i;
+        if (p[0] == L'(' && p[1] == L'&' && p[2] && p[3] == L')') { i += 4; continue; }  /* "(&X)" */
+        if (p[0] == L'&' && p[1] != L'&') { i += 1; continue; }                           /* "&X"   */
+        if (p[0] == L'&') { out[n++] = L'&'; i += 2; continue; }                          /* "&&"   */
+        out[n++] = p[0];
+        i += 1;
     }
     while (n && (out[n - 1] == L':' || out[n - 1] == 0xFF1A /* fullwidth */ || out[n - 1] == L' ')) n--;
     out[n] = 0;
@@ -545,7 +559,7 @@ static void DescribeControls(HWND d)
         Describe(d, IDC_KEEP_BASE + i, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_KEEP));
         /* An empty label box means the standard label: say which. */
         wchar_t def[64];
-        StringCchPrintfW(def, ARRAYSIZE(def), App_Str(IDS_TLABEL_DEFAULT), App_Str(IDS_TEXT_LABEL_BASE + (UINT)i));
+        FillTemplate(def, ARRAYSIZE(def), App_Str(IDS_TLABEL_DEFAULT), App_Str(IDS_TEXT_LABEL_BASE + (UINT)i));
         Describe(d, IDC_TLABEL_BASE + i, PROPID_ACC_DESCRIPTION, def);
     }
     static const struct { int id; UINT label; } named[] = {
@@ -1534,10 +1548,12 @@ static BOOL HasMnemonic(HWND h, wchar_t ch)
     if (isStatic && (style & SS_NOPREFIX)) return FALSE;
     if (!isStatic && (style & BS_TYPEMASK) == BS_OWNERDRAW) return FALSE;
     GetWindowTextW(h, text, ARRAYSIZE(text));
-    for (const wchar_t *p = text; *p; p++) {
-        if (*p != L'&') continue;
-        if (p[1] == L'&') { p++; continue; }
-        return p[1] && CharUpperW((LPWSTR)(UINT_PTR)p[1]) == CharUpperW((LPWSTR)(UINT_PTR)ch);
+    size_t i = 0;
+    while (text[i]) {
+        if (text[i] != L'&') { i += 1; continue; }
+        if (text[i + 1] == L'&') { i += 2; continue; }   /* "&&" is a literal & */
+        return text[i + 1] &&
+               CharUpperW((LPWSTR)(UINT_PTR)text[i + 1]) == CharUpperW((LPWSTR)(UINT_PTR)ch);
     }
     return FALSE;
 }
