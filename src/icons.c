@@ -472,3 +472,82 @@ void Icon_PaintIndicator(DWORD *dst, int stride, int x, int y, int size,
     PaintCell(dst, stride, x, y, size, size, &s, fontH, &cell, lk->darkTaskbar, lk->highContrast);
     Scratch_Close(&s);
 }
+
+/* ---- round indicator lights ---------------------------------------------- */
+
+void Icon_PaintDot(DWORD *dst, int stride, int x0, int y0, int size,
+                   COLORREF color, BOOL lit)
+{
+    if (size < 2) return;
+    const float c = size / 2.0f, r = size / 2.0f - 0.5f;
+    const float ringW = size >= 24 ? size / 9.0f : (size >= 10 ? 1.5f : 1.0f);
+    const DWORD rgb = ((DWORD)GetRValue(color) << 16) | ((DWORD)GetGValue(color) << 8) | GetBValue(color);
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            float dx = x + 0.5f - c, dy = y + 0.5f - c;
+            float d  = sqrtf(dx * dx + dy * dy) - r;   /* negative inside */
+            float a  = Clamp01(0.5f - d);
+            if (!lit) {
+                /* Ring plus a faint fill: an unlit lamp, not a hole. */
+                float ring = a - Clamp01(0.5f - (d + ringW));
+                a = ring + (a - ring) * 0.22f;
+            }
+            unsigned A = (unsigned)(Clamp01(a) * 255 + 0.5f);
+            dst[(size_t)(y0 + y) * stride + x0 + x] = (A << 24) | rgb;
+        }
+}
+
+HICON Icon_CreateDot(int size, COLORREF color, BOOL lit)
+{
+    if (size < 2) return NULL;
+    HDC dc = CreateCompatibleDC(NULL);
+    if (!dc) return NULL;
+    DWORD *bits = NULL;
+    HBITMAP bmp = MakeDib(dc, size, size, &bits);
+    DeleteDC(dc);
+    if (!bmp) return NULL;
+    Icon_PaintDot(bits, size, 0, 0, size, color, lit);
+    GdiFlush();
+    return IconFromDib(bmp, size);
+}
+
+/* WCAG relative luminance of an sRGB colour. */
+static float Luminance(Rgb c)
+{
+    float v[3] = { c.r / 255.0f, c.g / 255.0f, c.b / 255.0f };
+    for (int k = 0; k < 3; k++)
+        v[k] = v[k] <= 0.03928f ? v[k] / 12.92f : powf((v[k] + 0.055f) / 1.055f, 2.4f);
+    return 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2];
+}
+
+static float Contrast(Rgb a, Rgb b)
+{
+    float la = Luminance(a), lb = Luminance(b);
+    return la > lb ? (la + 0.05f) / (lb + 0.05f) : (lb + 0.05f) / (la + 0.05f);
+}
+
+static COLORREF ToColor(Rgb c)
+{
+    return RGB((BYTE)(c.r + 0.5f), (BYTE)(c.g + 0.5f), (BYTE)(c.b + 0.5f));
+}
+
+COLORREF Icon_LegibleColor(COLORREF fg, COLORREF bg, float ratio)
+{
+    Rgb f = ToRgb(fg), b = ToRgb(bg);
+    if (Contrast(f, b) >= ratio) return fg;
+    BOOL darkBg = Luminance(b) < 0.18f;
+    /* Scale the channels first (keeps the hue exactly), then, on a dark
+     * background once a channel saturates, mix towards white. */
+    for (int step = 1; step <= 40; step++) {
+        float t = step / 40.0f;
+        Rgb v = darkBg ? MixRgb(Brighten(f, 1 + 2 * t), WHITE, t * t) : Brighten(f, 1 - t);
+        if (Contrast(v, b) >= ratio) return ToColor(v);
+    }
+    return darkBg ? RGB(255, 255, 255) : RGB(0, 0, 0);
+}
+
+COLORREF Icon_DimColor(COLORREF bg)
+{
+    Rgb b = ToRgb(bg);
+    return Luminance(b) < 0.18f ? ToColor(MixRgb(b, WHITE, 0.42f)) : ToColor(MixRgb(b, BLACK, 0.48f));
+}

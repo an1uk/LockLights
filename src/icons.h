@@ -53,3 +53,21 @@ HICON Icon_CreateCombined(const IconLook *look, int n,
 void Icon_PaintIndicator(DWORD *dst, int stride, int x, int y, int size,
                          const IconLook *look, const wchar_t *onLabel,
                          const wchar_t *offLabel, BOOL on);
+
+/* Paint a round indicator light, size x size at (x, y) of a straight-ARGB
+ * buffer like Icon_PaintIndicator: lit = a solid disc in `color`; unlit =
+ * a ring in `color` with a faint fill, so on and off differ in shape as
+ * well as colour. */
+void Icon_PaintDot(DWORD *dst, int stride, int x, int y, int size,
+                   COLORREF color, BOOL lit);
+
+/* The same as a size x size icon (caller destroys it). */
+HICON Icon_CreateDot(int size, COLORREF color, BOOL lit);
+
+/* `fg`, made lighter (on a dark background) or darker (on a light one)
+ * just enough to reach a contrast ratio of `ratio` against `bg`, keeping
+ * its hue. */
+COLORREF Icon_LegibleColor(COLORREF fg, COLORREF bg, float ratio);
+
+/* A dim grey that reads as "off" on background `bg`. */
+COLORREF Icon_DimColor(COLORREF bg);

@@ -1,5 +1,6 @@
 /* Experimental: lock indicators drawn on the taskbar itself, beside the
- * notification area, with room for words ("Caps / On").
+ * notification area, each with an optional text label ("CAPS") in bold,
+ * coloured like the lock while it is on and grey while it is off.
  *
  * Windows 11 has no supported way to add to the taskbar (Windows 10's
  * toolbars/deskbands are gone), so this uses the technique other tools
@@ -25,8 +26,8 @@
  * when a lock, a setting or a taskbar's layout changes.
  *
  * Every size comes from that taskbar's DPI and height, and each band steps
- * down to fit: two lines, then one line, then icons only, then hidden,
- * rather than overlap the taskbar's app buttons. */
+ * down to fit: labels, then indicators only, then hidden, rather than
+ * overlap the taskbar's app buttons. */
 
 #define COBJMACROS
 #include <windows.h>
@@ -52,18 +53,12 @@
 #define LOCATE_DELAY_MS 300   /* let the taskbar finish animating buttons */
 #define MAX_OBSTACLES 128
 
-enum { MODE_TWO_LINES, MODE_ONE_LINE, MODE_ICONS };
-
-/* Taskbar height (in 96-dpi units) from which there's room for two lines.
- * Windows 11's default taskbar is 48; its smaller-buttons option, 32. */
-#ifndef LOCKLIGHTS_BAND_TWO_LINE_DIP
-#define LOCKLIGHTS_BAND_TWO_LINE_DIP 40
-#endif
+enum { MODE_LABELS, MODE_ICONS };
 
 typedef struct {
     int  dpi, h;               /* taskbar DPI and height (pixels)       */
     int  mode;
-    int  icon, gapIn, gapOut;  /* icon size; gap icon-text; between locks */
+    int  icon, gapIn, gapOut;  /* indicator size; gap to text; between locks */
     int  fontPx;
     int  lock[LOCK_COUNT], n;  /* locks to show, in order               */
     int  textW[LOCK_COUNT];    /* text column width per lock            */
@@ -86,6 +81,7 @@ typedef struct {
     Layout lay;        /* as last drawn, for hover redraws          */
     int  w, h;
     int  hover;        /* index into hit[] under the mouse, or -1   */
+    BOOL afterDouble;  /* the next button-up ends a double click    */
     struct { int lock, x0, x1; } hit[LOCK_COUNT];
     int  hitCount;
 } Band;
@@ -122,34 +118,27 @@ static int TextWidth(HDC dc, const wchar_t *s)
     return sz.cx;
 }
 
-static void LineText(wchar_t *buf, size_t cch, int i, BOOL on)
-{
-    Lang_LockState(buf, cch, IDS_OSD_FMT, Locks_ShortName(i), on);
-}
-
-/* Size everything for `mode`; returns the band's width. Text widths use the
- * wider of on/off, so the band never changes size when a lock toggles. */
+/* Size everything for `mode`; returns the band's width. A label is the
+ * same text on and off (only its colour changes), so the band never
+ * changes size when a lock toggles. */
 static int Measure(Layout *L, HDC dc, int mode)
 {
+    BOOL dot  = g_settings.indicatorStyle == INDICATOR_DOT;
     L->mode   = mode;
-    L->icon   = GetSystemMetricsForDpi(SM_CXSMICON, (UINT)L->dpi);
-    L->gapIn  = Scale(6, L->dpi);
-    L->gapOut = Scale(mode == MODE_ICONS ? 6 : 14, L->dpi);
     L->fontPx = MulDiv(Scale(12, L->dpi), (int)App_TextScale(), 100);
-    HFONT f = MakeFont(L->fontPx, FW_NORMAL);
+    /* A round light about the height of the capitals beside it, or a
+     * little larger on its own; the tray-style icon at its usual size. */
+    L->icon   = !dot ? GetSystemMetricsForDpi(SM_CXSMICON, (UINT)L->dpi)
+              : mode == MODE_LABELS ? MulDiv(L->fontPx, 5, 6) : Scale(12, L->dpi);
+    L->icon   = max(4, min(L->icon, L->h - 2));
+    L->gapIn  = Scale(dot ? 5 : 6, L->dpi);
+    L->gapOut = Scale(mode == MODE_ICONS ? (dot ? 8 : 6) : 12, L->dpi);
+    HFONT f = MakeFont(L->fontPx, FW_BOLD);
     HGDIOBJ of = SelectObject(dc, f);
     int w = Scale(4, L->dpi) * 2; /* side padding */
     for (int k = 0; k < L->n; k++) {
         int i = L->lock[k], tw = 0;
-        if (mode == MODE_TWO_LINES) {
-            tw = max(TextWidth(dc, Locks_ShortName(i)),
-                     max(TextWidth(dc, App_Str(IDS_ON)), TextWidth(dc, App_Str(IDS_OFF))));
-        } else if (mode == MODE_ONE_LINE) {
-            wchar_t a[64], b[64];
-            LineText(a, ARRAYSIZE(a), i, TRUE);
-            LineText(b, ARRAYSIZE(b), i, FALSE);
-            tw = max(TextWidth(dc, a), TextWidth(dc, b));
-        }
+        if (mode == MODE_LABELS) tw = TextWidth(dc, Settings_LockLabel(&g_settings, i));
         L->textW[k] = tw;
         w += L->icon + (tw ? L->gapIn + tw : 0) + (k ? L->gapOut : 0);
     }
@@ -181,19 +170,28 @@ static BOOL Paint(Band *b, const Layout *L, int w, int h)
     memset(ink, 0, (size_t)w * h * 4);
 
     /* Text goes into a separate white-on-black canvas whose brightness is
-     * coverage (GDI text has no alpha). The second line is drawn in grey,
-     * so it comes out dimmer, like the clock's date. */
+     * coverage (GDI text has no alpha); each label's colour is applied when
+     * composing, from colFg (one colour per column: labels never share
+     * one). */
+    COLORREF *colFg = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (size_t)w * sizeof *colFg);
+    if (!colFg) goto done;
     HGDIOBJ oldBmp = SelectObject(dc, inkBmp);
-    HFONT f = MakeFont(L->fontPx, FW_NORMAL);
+    HFONT f = MakeFont(L->fontPx, FW_BOLD);
     HGDIOBJ of = SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(255, 255, 255));
+    /* Centre the capitals, not the font's line box (which includes room
+     * for descenders), so "CAPS" lines up with the middle of its light. */
     TEXTMETRICW tm;
     GetTextMetricsW(dc, &tm);
-    int lineH = tm.tmHeight;
+    OUTLINETEXTMETRICW otm;
+    otm.otmSize = sizeof otm;
+    int capH = GetOutlineTextMetricsW(dc, sizeof otm, &otm) && otm.otmsCapEmHeight > 0
+             ? (int)otm.otmsCapEmHeight : tm.tmAscent - tm.tmInternalLeading;
+    int textTop = (h + capH + 1) / 2 - tm.tmAscent;
 
     BOOL dark = App_TaskbarIsDark();
-    COLORREF fg = App_HighContrast() ? GetSysColor(COLOR_WINDOWTEXT)
-                : dark ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x1A, 0x1A, 0x1A);
+    COLORREF tb = App_TaskbarColor();
 
     int x = Scale(4, L->dpi);
     b->hitCount = 0;
@@ -201,31 +199,33 @@ static BOOL Paint(Band *b, const Layout *L, int w, int h)
         int i = L->lock[k];
         if (k) x += L->gapOut;
         int x0 = x;
-        IconLook lk;
-        App_GetLockLook(&g_settings, i, &lk);
-        Icon_PaintIndicator(px, w, x, (h - L->icon) / 2, L->icon, &lk,
-                            g_settings.lock[i].on, g_settings.lock[i].off, g_state[i]);
+        if (g_settings.indicatorStyle == INDICATOR_DOT) {
+            Icon_PaintDot(px, w, x, (h - L->icon) / 2, L->icon,
+                          App_DotColor(&g_settings, i, g_state[i], tb), g_state[i]);
+        } else {
+            IconLook lk;
+            App_GetLockLook(&g_settings, i, &lk);
+            Icon_PaintIndicator(px, w, x, (h - L->icon) / 2, L->icon, &lk,
+                                g_settings.lock[i].on, g_settings.lock[i].off, g_state[i]);
+        }
         x += L->icon;
-        if (L->mode != MODE_ICONS) {
+        /* Gap only beside text that has width, exactly as Measure counts it,
+         * or later locks would be drawn past the bitmap's edge. */
+        if (L->mode == MODE_LABELS && L->textW[k]) {
             x += L->gapIn;
-            UINT flags = Lang_DrawTextFlags();
-            if (L->mode == MODE_TWO_LINES) {
-                int top = (h - 2 * lineH) / 2;
-                SetTextColor(dc, RGB(255, 255, 255));
-                RECT r1 = { x, top, x + L->textW[k], top + lineH };
-                DrawTextW(dc, Locks_ShortName(i), -1, &r1, DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | flags);
-                SetTextColor(dc, App_HighContrast() ? RGB(255, 255, 255) : RGB(0xB8, 0xB8, 0xB8));
-                RECT r2 = { x, top + lineH, x + L->textW[k], top + 2 * lineH };
-                DrawTextW(dc, App_Str(g_state[i] ? IDS_ON : IDS_OFF), -1, &r2,
-                          DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | flags);
-            } else {
-                wchar_t t[64];
-                LineText(t, ARRAYSIZE(t), i, g_state[i]);
-                SetTextColor(dc, RGB(255, 255, 255));
-                RECT r = { x, 0, x + L->textW[k], h };
-                DrawTextW(dc, t, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX | flags);
-            }
+            RECT r = { x, textTop, x + L->textW[k], textTop + tm.tmHeight };
+            DrawTextW(dc, Settings_LockLabel(&g_settings, i), -1, &r,
+                      DT_SINGLELINE | DT_LEFT | DT_NOPREFIX | DT_NOCLIP | Lang_DrawTextFlags());
             x += L->textW[k];
+        }
+        /* The label's colour covers the lock's whole slot (out to the
+         * padding at the ends), so anti-aliased or overhanging glyph
+         * pixels outside the measured text never compose as black. */
+        if (L->mode == MODE_LABELS) {
+            COLORREF c = App_LabelColor(&g_settings, i, g_state[i], tb);
+            int c0 = k ? x0 - L->gapOut / 2 : 0;
+            int c1 = k + 1 < L->n ? x + L->gapOut - L->gapOut / 2 : w;
+            for (int cx = max(0, c0); cx < min(w, c1); cx++) colFg[cx] = c;
         }
         b->hit[b->hitCount].lock = i;
         b->hit[b->hitCount].x0 = x0 - L->gapOut / 2;
@@ -251,12 +251,13 @@ static BOOL Paint(Band *b, const Layout *L, int w, int h)
      * premultiply for the layered window. Alpha is at least 1 everywhere,
      * so clicks between the letters still reach the band instead of
      * falling through to the taskbar. */
-    const unsigned fr = GetRValue(fg), fgc = GetGValue(fg), fb = GetBValue(fg);
     for (size_t p = 0; p < (size_t)w * h; p++) {
         unsigned t = ink[p] & 0xFF;            /* grey text: coverage */
         DWORD v = px[p];
         unsigned a = v >> 24, r = (v >> 16) & 0xFF, g = (v >> 8) & 0xFF, bl = v & 0xFF;
         if (t) {   /* text over whatever is below (icons don't overlap text) */
+            COLORREF fg = colFg[p % (size_t)w];
+            unsigned fr = GetRValue(fg), fgc = GetGValue(fg), fb = GetBValue(fg);
             unsigned na = t + a * (255 - t) / 255;
             if (na) {
                 r  = (fr * t + r * a * (255 - t) / 255) / na;
@@ -290,6 +291,7 @@ static BOOL Paint(Band *b, const Layout *L, int w, int h)
     BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
     rendered = UpdateLayeredWindow(b->wnd, NULL, NULL, &sz, dc, &src, 0, &bf, ULW_ALPHA);
     SelectObject(dc, oldBmp);
+    HeapFree(GetProcessHeap(), 0, colFg);
 done:
     if (inkBmp) DeleteObject(inkBmp);
     if (bmp) DeleteObject(bmp);
@@ -573,16 +575,14 @@ static void LayoutBand(Band *b)
     int hi = leftOf ? (int)g->anchor.left - gap : g->stopR - gap;
     int room = hi - lo;
 
-    /* Two lines on taskbars tall enough, otherwise one line; icons only if
-     * words don't fit across. */
+    /* One row of labels when they're on and fit (in height and across),
+     * otherwise indicators only. */
     HDC dc = GetDC(NULL);
     if (!dc) { g_paintFailed = TRUE; HideBand(b); return; }
     int heightDip = MulDiv(MulDiv(trayH, 96, L.dpi), 100, (int)App_TextScale());
-    int mode = heightDip >= LOCKLIGHTS_BAND_TWO_LINE_DIP ? MODE_TWO_LINES : MODE_ONE_LINE;
-    if (heightDip < 16) mode = MODE_ICONS;
+    int mode = g_settings.textLabels && heightDip >= 16 ? MODE_LABELS : MODE_ICONS;
     int w = Measure(&L, dc, mode);
-    if (w > room && mode == MODE_TWO_LINES) w = Measure(&L, dc, mode = MODE_ONE_LINE);
-    if (w > room) w = Measure(&L, dc, mode = MODE_ICONS);
+    if (w > room && mode == MODE_LABELS) w = Measure(&L, dc, mode = MODE_ICONS);
     ReleaseDC(NULL, dc);
     if (w > room) { HideBand(b); return; }
 
@@ -826,7 +826,20 @@ static LRESULT CALLBACK BandProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_MOUSELEAVE:
         SetHover(b, -1);
         return 0;
+    /* Clicks: down, up, DBLCLK, up (CS_DBLCLKS). main.c holds a single
+     * click back until it knows no double click follows. */
+    case WM_LBUTTONDOWN:
+        if (b) b->afterDouble = FALSE; /* in case that button-up went elsewhere */
+        return 0;
+    case WM_LBUTTONDBLCLK:
+        if (b) b->afterDouble = TRUE;  /* set first: Settings may open now */
+        App_IndicatorDoubleClick();
+        return 0;
     case WM_LBUTTONUP: {
+        if (b && b->afterDouble) {
+            b->afterDouble = FALSE;
+            return 0;
+        }
         int k = b ? HitIndex(b, (short)LOWORD(lp)) : -1;
         App_IndicatorClick(k >= 0 ? b->hit[k].lock : -1);
         return 0;
@@ -858,11 +871,13 @@ static BOOL Register(void)
     WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof wc);
     wc.cbSize = sizeof wc;
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = BandProc;
     wc.hInstance = g_hInst;
     wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
     wc.lpszClassName = BAND_CLASS;
     if (!RegisterClassExW(&wc)) return FALSE;
+    wc.style = 0;
     wc.lpfnWndProc = CtlProc;
     wc.hCursor = NULL;
     wc.lpszClassName = CTL_CLASS;

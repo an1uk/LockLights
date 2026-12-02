@@ -18,7 +18,17 @@
 #include "resource.h"
 
 #define PRESET_COUNT  4 /* green, blue, amber, Windows accent */
-#define HEADING_COUNT 4
+#define HEADING_COUNT 6
+
+/* The Store build has no taskbar band, and the Dock add-on comes only
+ * with the GitHub installer, so its Taskbar page says less. */
+#ifdef LOCKLIGHTS_STORE
+#define TASKBAR_PAGE_STR IDS_PAGE_TASKBAR_STORE
+#define TLABEL_HINT_STR  IDS_TLABEL_HINT_STORE
+#else
+#define TASKBAR_PAGE_STR IDS_PAGE_TASKBAR
+#define TLABEL_HINT_STR  IDS_TLABEL_HINT
+#endif
 
 /* The colour presets (the fourth is the Windows accent colour). Blue and
  * amber stay distinct from the grey "off" icons for people who cannot
@@ -35,6 +45,7 @@ static BOOL     g_loading;   /* ignore change notifications while filling */
 static BOOL     g_reopen;    /* Apply changed the reading direction        */
 static COLORREF g_custom[16];
 static HFONT    g_headingFont;
+static HFONT    g_navBoldFont; /* the selected page's title */
 static IAccPropServices *g_acc;
 static BOOL g_comInitialized, g_fitOnRestore;
 static BOOL g_soundHelp, g_recheckSpeech;
@@ -324,7 +335,113 @@ static const struct { int ctl; UINT str; } SETTINGS_TEXT[] = {
     { IDC_UPDATES, IDS_CHK_UPDATES },   { IDC_LBL_LANGUAGE, IDS_LBL_LANGUAGE },
     { IDC_RESET, IDS_BTN_RESET }, { IDOK, IDS_BTN_OK },
     { IDCANCEL, IDS_BTN_CANCEL }, { IDC_APPLY, IDS_BTN_APPLY },
+    { IDC_HDR_BASE + 4, TASKBAR_PAGE_STR }, { IDC_HDR_BASE + 5, IDS_PAGE_POPUP },
+    { IDC_TEXTLABELS, IDS_CHK_TEXTLABELS }, { IDC_LBL_INDSTYLE, IDS_LBL_INDSTYLE },
+    { IDC_TLABEL_HINT, TLABEL_HINT_STR },   { IDC_CLICK_HINT, IDS_CLICK_HINT },
 };
+
+/* ---- pages ----------------------------------------------------------------
+ * One template holds every page; a page is shown by showing its controls
+ * and hiding the rest. Runs are id .. id+count-1. Edition-only ids are
+ * listed for both editions: GetDlgItem finds nothing for the missing ones. */
+typedef struct { WORD id, count; } CtlRun;
+static const CtlRun PG_INDICATORS[] = {
+    {IDC_HDR_BASE + 0, 1}, {IDC_LBL_SHOW, 4} /* 1090-1093 */, {IDC_LBL_COLOR, 2} /* 1103-1104 */,
+    {IDC_SHOW_BASE, LOCK_COUNT}, {IDC_ON_BASE, LOCK_COUNT}, {IDC_OFF_BASE, LOCK_COUNT},
+    {IDC_LCOLOR_BASE, LOCK_COUNT}, {IDC_HIDE_BASE, LOCK_COUNT}, {IDC_KEEP_BASE, LOCK_COUNT},
+    {IDC_TRAY_SETTINGS, 1}, {0, 0} };
+static const CtlRun PG_APPEARANCE[] = {
+    {IDC_HDR_BASE + 1, 1}, {IDC_PRESETS, 1}, {IDC_LBL_ON, 5} /* 1094-1098 */,
+    {IDC_COLOR_ON, 4} /* ON, OFF, TEXT, PREVIEW */, {IDC_STYLE, 2} /* STYLE, OFFSTYLE */,
+    {IDC_COMBINE, 1}, {IDC_HDR_BASE + 3, 1}, {0, 0} };
+static const CtlRun PG_TASKBAR[] = {
+    {IDC_HDR_BASE + 4, 1}, {IDC_TASKBARBAND, 1}, {IDC_BANDON, 2} /* BANDON, LBL_BANDON */,
+    {IDC_TASKBUTTON, 1},
+    {IDC_TEXTLABELS, 4} /* TEXTLABELS, INDSTYLE, LBL_INDSTYLE, TLABEL_HINT */,
+    {IDC_LBL_TLABEL_BASE, LOCK_COUNT}, {IDC_TLABEL_BASE, LOCK_COUNT}, {0, 0} };
+static const CtlRun PG_POPUP[] = {
+    {IDC_HDR_BASE + 5, 1}, {IDC_POPUP, 1}, {IDC_POPUPPOS, 2} /* POPUPPOS, LBL_POPUPPOS */,
+    {IDC_POPUP_ACTIVE, 2} /* POPUP_ACTIVE, TEST_POPUP */,
+    {IDC_SPEAK_LABEL, 4} /* SPEAK_LABEL, SPEECH_HINT, TEST_VOICE, SPEECH_SETTINGS */,
+    {IDC_SPEAK_BASE, LOCK_COUNT}, {IDC_TOGGLEKEYS, 1}, {0, 0} };
+static const CtlRun PG_GENERAL[] = {
+    {IDC_HDR_BASE + 2, 1}, {IDC_CLICKTOGGLE, 1}, {IDC_CLICK_HINT, 1}, {IDC_AUTOSTART, 1},
+    {IDC_UPDATES, 1}, {IDC_LBL_LANGUAGE, 2} /* LBL_LANGUAGE, LANGUAGE */,
+    {IDC_STATUS, 2} /* STATUS, STATUS_LABEL */, {IDC_SURFACE, 1}, {0, 0} };
+static const struct { UINT title; const CtlRun *runs; } PAGES[SETPAGE_COUNT] = {
+    {IDS_HDR_INDICATORS, PG_INDICATORS}, {IDS_HDR_APPEARANCE, PG_APPEARANCE},
+    {TASKBAR_PAGE_STR, PG_TASKBAR}, {IDS_PAGE_POPUP, PG_POPUP}, {IDS_PAGE_GENERAL, PG_GENERAL} };
+/* The page on show. Kept for the life of the process, so it survives the
+ * window being rebuilt (reading direction) or relabelled (language). */
+static int g_page;
+
+static void ShowPage(HWND d, int page, BOOL focusContent)
+{
+    if (page < 0 || page >= SETPAGE_COUNT) page = 0;
+    g_page = page;
+    HWND focus = GetFocus();
+    /* Large text may have given the window scroll bars. Scroll back to
+     * the origin first: scrolling moves hidden controls too, so every
+     * page stays aligned and each opens at its top. */
+    LONG_PTR style = GetWindowLongPtrW(d, GWL_STYLE);
+    if (style & WS_VSCROLL) ScrollBy(d, SB_VERT, -GetScrollPos(d, SB_VERT));
+    if (style & WS_HSCROLL) ScrollBy(d, SB_HORZ, -GetScrollPos(d, SB_HORZ));
+    /* Show and hide in one pass. Not WM_SETREDRAW: turning redraw back
+     * on would make a hidden (quiet Store) window visible. */
+    HDWP dwp = BeginDeferWindowPos(128);
+    for (int p = 0; p < SETPAGE_COUNT; p++) {
+        for (const CtlRun *r = PAGES[p].runs; r->count; r++) {
+            for (int k = 0; k < r->count; k++) {
+                HWND h = GetDlgItem(d, r->id + k);
+                if (!h) continue;
+                UINT show = p == page ? SWP_SHOWWINDOW : SWP_HIDEWINDOW;
+                if (dwp) dwp = DeferWindowPos(dwp, h, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE |
+                                              SWP_NOZORDER | SWP_NOACTIVATE | show);
+                if (!dwp) ShowWindow(h, p == page ? SW_SHOWNA : SW_HIDE);
+            }
+        }
+    }
+    if (dwp) EndDeferWindowPos(dwp);
+    HWND nav = GetDlgItem(d, IDC_NAV);
+    /* LB_SETCURSEL sends no LBN_SELCHANGE, so this cannot loop. */
+    if (SendMessageW(nav, LB_GETCURSEL, 0, 0) != page) SendMessageW(nav, LB_SETCURSEL, (WPARAM)page, 0);
+    /* Never leave the keyboard on a control that just went away. */
+    /* (Its own style: IsWindowVisible is FALSE while the window is.) */
+    if (focus && IsChild(d, focus) && !(GetWindowLongPtrW(focus, GWL_STYLE) & WS_VISIBLE)) {
+        HWND to = focusContent ? GetNextDlgTabItem(d, nav, FALSE) : nav;
+        SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)(to ? to : nav), TRUE);
+    }
+}
+
+#ifdef LOCKLIGHTS_WINDOW_TEST
+/* Every control must be on exactly one page, or on all of them (the
+ * global list). The window tests check the property this sets. */
+/* On every page: the list, the lines and the bottom bar. */
+static const WORD GLOBAL_CTLS[] = { IDC_NAV, IDC_DIVIDER, IDC_DIVIDER2, IDC_ABOUT,
+                                    IDC_RESET, IDOK, IDCANCEL, IDC_APPLY };
+
+static void CheckPages(HWND d)
+{
+    BOOL ok = TRUE;
+    for (HWND h = GetWindow(d, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT)) {
+        int id = GetDlgCtrlID(h), hits = 0;
+        for (int p = 0; p < SETPAGE_COUNT; p++)
+            for (const CtlRun *r = PAGES[p].runs; r->count; r++)
+                if (id >= r->id && id < r->id + r->count) hits++;
+        for (size_t k = 0; k < ARRAYSIZE(GLOBAL_CTLS); k++)
+            if (id == GLOBAL_CTLS[k]) hits++;
+        if (hits != 1) ok = FALSE;
+    }
+    for (int p = 0; p < SETPAGE_COUNT; p++) {
+        BOOL any = FALSE;
+        for (const CtlRun *r = PAGES[p].runs; r->count && !any; r++)
+            for (int k = 0; k < r->count && !any; k++)
+                if (GetDlgItem(d, r->id + k)) any = TRUE;
+        if (!any) ok = FALSE;
+    }
+    if (ok) SetPropW(d, L"LockLights.TestPagesOk", (HANDLE)1);
+}
+#endif
 
 /* Tooltip explaining the Keep column, on its header and its boxes. */
 static HWND g_tip;
@@ -379,6 +496,21 @@ static BOOL CALLBACK ClearAnnotations(HWND h, LPARAM unused)
     return TRUE;
 }
 
+/* A field label as an accessible name: without its mnemonic ("&I" or
+ * "(&I)") or a trailing colon. */
+static void PlainLabel(const wchar_t *label, wchar_t *out, size_t cch)
+{
+    size_t n = 0;
+    for (const wchar_t *p = label; *p && n + 1 < cch; p++) {
+        if (p[0] == L'(' && p[1] == L'&' && p[2] && p[3] == L')') { p += 3; continue; }
+        if (*p == L'&' && p[1] != L'&') continue;
+        if (*p == L'&') p++;
+        out[n++] = *p;
+    }
+    while (n && (out[n - 1] == L':' || out[n - 1] == 0xFF1A /* fullwidth */ || out[n - 1] == L' ')) n--;
+    out[n] = 0;
+}
+
 static void DescribeSwatch(HWND d, int id, COLORREF color)
 {
     wchar_t value[16];
@@ -401,7 +533,8 @@ static void DescribeControls(HWND d)
     static const struct { int base; UINT label; } cols[] = {
         {IDC_SPEAK_BASE, IDS_SPEAK_CHANGES}, {IDC_SHOW_BASE, IDS_COL_SHOW},
         {IDC_ON_BASE, IDS_COL_ON}, {IDC_OFF_BASE, IDS_COL_OFF},
-        {IDC_HIDE_BASE, IDS_COL_HIDE}, {IDC_LCOLOR_BASE, IDS_COL_COLOR}, {IDC_KEEP_BASE, IDS_COL_KEEP}
+        {IDC_HIDE_BASE, IDS_COL_HIDE}, {IDC_LCOLOR_BASE, IDS_COL_COLOR}, {IDC_KEEP_BASE, IDS_COL_KEEP},
+        {IDC_TLABEL_BASE, IDS_COL_TLABEL}
     };
     for (int i = 0; i < LOCK_COUNT; i++) {
         for (size_t k = 0; k < ARRAYSIZE(cols); k++) {
@@ -410,13 +543,21 @@ static void DescribeControls(HWND d)
             Describe(d, cols[k].base + i, PROPID_ACC_NAME, name);
         }
         Describe(d, IDC_KEEP_BASE + i, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_KEEP));
+        /* An empty label box means the standard label: say which. */
+        wchar_t def[64];
+        StringCchPrintfW(def, ARRAYSIZE(def), App_Str(IDS_TLABEL_DEFAULT), App_Str(IDS_TEXT_LABEL_BASE + (UINT)i));
+        Describe(d, IDC_TLABEL_BASE + i, PROPID_ACC_DESCRIPTION, def);
     }
     static const struct { int id; UINT label; } named[] = {
         {IDC_STYLE, IDS_LBL_ONSTYLE}, {IDC_OFFSTYLE, IDS_LBL_OFFSTYLE}, {IDC_LANGUAGE, IDS_LBL_LANGUAGE},
-        {IDC_POPUPPOS, IDS_LBL_POPUPPOS}, {IDC_BANDON, IDS_LBL_BANDON}, {IDC_STATUS, IDS_STATUS}
+        {IDC_POPUPPOS, IDS_LBL_POPUPPOS}, {IDC_BANDON, IDS_LBL_BANDON}, {IDC_STATUS, IDS_STATUS},
+        {IDC_INDSTYLE, IDS_LBL_INDSTYLE}
     };
-    for (size_t k = 0; k < ARRAYSIZE(named); k++)
-        Describe(d, named[k].id, PROPID_ACC_NAME, App_Str(named[k].label));
+    for (size_t k = 0; k < ARRAYSIZE(named); k++) {
+        wchar_t name[128];
+        PlainLabel(App_Str(named[k].label), name, ARRAYSIZE(name));
+        Describe(d, named[k].id, PROPID_ACC_NAME, name);
+    }
     static const UINT swatches[] = { IDS_LBL_ON, IDS_LBL_OFF, IDS_LBL_TEXT };
     for (size_t k = 0; k < ARRAYSIZE(swatches); k++) {
         wchar_t label[96];
@@ -427,6 +568,8 @@ static void DescribeControls(HWND d)
     Describe(d, IDC_LBL_KEEP, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_KEEP));
     Describe(d, IDC_BANDON, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_DISPLAY));
     Describe(d, IDC_COMBINE, PROPID_ACC_DESCRIPTION, App_Str(IDS_TIP_COMBINE));
+    Describe(d, IDC_CLICKTOGGLE, PROPID_ACC_DESCRIPTION, App_Str(IDS_CLICK_HINT));
+    Describe(d, IDC_NAV, PROPID_ACC_NAME, App_Str(IDS_NAV_NAME));
 }
 
 void Dialog_UpdateStatus(void)
@@ -484,6 +627,12 @@ static void SetSettingsText(HWND d)
     SetLinkText(d, IDC_TRAY_SETTINGS, NULL, App_Str(IDS_TRAY_SETTINGS));
     SetKeepTip(d);
     DescribeControls(d);
+    /* The page list, refilled in the new language on the same page. */
+    HWND nav = GetDlgItem(d, IDC_NAV);
+    SendMessageW(nav, LB_RESETCONTENT, 0, 0);
+    for (int k = 0; k < SETPAGE_COUNT; k++)
+        SendMessageW(nav, LB_ADDSTRING, 0, (LPARAM)App_Str(PAGES[k].title));
+    SendMessageW(nav, LB_SETCURSEL, (WPARAM)g_page, 0);
 }
 
 static void FillCombo(HWND combo, UINT firstStr, int count, int sel)
@@ -568,6 +717,29 @@ static void ReadBandOn(HWND d)
         g_edit.bandOn = data;
     }
 }
+/* Let each Keep list open wide enough for its longest (translated) item,
+ * though the box itself is narrow. */
+static void FitKeepLists(HWND d)
+{
+    HWND first = GetDlgItem(d, IDC_KEEP_BASE);
+    HDC dc = first ? GetDC(first) : NULL;
+    if (!dc) return;
+    HGDIOBJ of = SelectObject(dc, (HFONT)SendMessageW(first, WM_GETFONT, 0, 0));
+    static const UINT items[] = { IDS_KEEP_FREE, IDS_ON, IDS_OFF };
+    int w = 0;
+    for (size_t k = 0; k < ARRAYSIZE(items); k++) {
+        SIZE sz = { 0, 0 };
+        const wchar_t *t = App_Str(items[k]);
+        GetTextExtentPoint32W(dc, t, lstrlenW(t), &sz);
+        if (sz.cx > w) w = sz.cx;
+    }
+    SelectObject(dc, of);
+    ReleaseDC(first, dc);
+    w += MulDiv(16, (int)GetDpiForWindow(d), 96);  /* item padding and border */
+    for (int i = 0; i < LOCK_COUNT; i++)
+        SendDlgItemMessageW(d, IDC_KEEP_BASE + i, CB_SETDROPPEDWIDTH, (WPARAM)w, 0);
+}
+
 static void LoadControls(HWND d, const Settings *s, BOOL autostart)
 {
     g_loading = TRUE;
@@ -590,9 +762,18 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
         SendMessageW(keep, CB_SETCURSEL, (WPARAM)s->lock[i].keep, 0);
         EnableWindow(keep, LOCKS[i].canKeep);
         InvalidateRect(GetDlgItem(d, IDC_LCOLOR_BASE + i), NULL, TRUE);
+        /* Text label: an empty box (the default) shows the standard label
+         * greyed, so it is clear what will appear. */
+        SetDlgItemTextW(d, IDC_LBL_TLABEL_BASE + i, Locks_ShortName(i));
+        SendDlgItemMessageW(d, IDC_TLABEL_BASE + i, EM_SETLIMITTEXT, SETTINGS_TEXT_LABEL_CHARS, 0);
+        SendDlgItemMessageW(d, IDC_TLABEL_BASE + i, EM_SETCUEBANNER, TRUE,
+                            (LPARAM)App_Str(IDS_TEXT_LABEL_BASE + (UINT)i));
+        SetDlgItemTextW(d, IDC_TLABEL_BASE + i, s->lock[i].label);
     }
+    FitKeepLists(d);
     FillCombo(GetDlgItem(d, IDC_STYLE),    IDS_STYLE_BASE,    STYLE_COUNT, s->style);
     FillCombo(GetDlgItem(d, IDC_OFFSTYLE), IDS_OFFSTYLE_BASE, OFF_COUNT,   s->offStyle);
+    FillCombo(GetDlgItem(d, IDC_INDSTYLE), IDS_INDSTYLE_BASE, INDICATOR_COUNT, s->indicatorStyle);
 
     /* Language: "Automatic" then each language by its own name. */
     HWND lang = GetDlgItem(d, IDC_LANGUAGE);
@@ -621,6 +802,7 @@ static void LoadControls(HWND d, const Settings *s, BOOL autostart)
     DescribeColors(d);
     if (!STORE_EDITION) {
         Check(d, IDC_TASKBARBAND, s->taskbarBand);
+        Check(d, IDC_TEXTLABELS,  s->textLabels);
         FillBandOn(d, s);
         Check(d, IDC_UPDATES,     s->updateCheck);
         Check(d, IDC_AUTOSTART,   autostart);
@@ -641,6 +823,8 @@ static void ReadControls(HWND d)
         g_edit.lock[i].speak   = Checked(d, IDC_SPEAK_BASE + i);
         GetDlgItemTextW(d, IDC_ON_BASE + i,  g_edit.lock[i].on,  LABEL_MAX);
         GetDlgItemTextW(d, IDC_OFF_BASE + i, g_edit.lock[i].off, LABEL_MAX);
+        /* As typed; empty means the standard label (Settings_Sanitize tidies). */
+        GetDlgItemTextW(d, IDC_TLABEL_BASE + i, g_edit.lock[i].label, TEXT_LABEL_MAX);
         LRESULT k = SendDlgItemMessageW(d, IDC_KEEP_BASE + i, CB_GETCURSEL, 0, 0);
         g_edit.lock[i].keep = LOCKS[i].canKeep && k > 0 && k < KEEP_COUNT ? (int)k : KEEP_ANY;
     }
@@ -648,6 +832,8 @@ static void ReadControls(HWND d)
     if (sel >= 0 && sel < STYLE_COUNT) g_edit.style = (int)sel;
     sel = SendDlgItemMessageW(d, IDC_OFFSTYLE, CB_GETCURSEL, 0, 0);
     if (sel >= 0 && sel < OFF_COUNT) g_edit.offStyle = (int)sel;
+    sel = SendDlgItemMessageW(d, IDC_INDSTYLE, CB_GETCURSEL, 0, 0);
+    if (sel >= 0 && sel < INDICATOR_COUNT) g_edit.indicatorStyle = (int)sel;
     g_edit.clickToggle = Checked(d, IDC_CLICKTOGGLE);
     g_edit.popup       = Checked(d, IDC_POPUP);
     g_edit.popupActiveWindow = Checked(d, IDC_POPUP_ACTIVE);
@@ -658,6 +844,7 @@ static void ReadControls(HWND d)
     if (!STORE_EDITION) {
         g_edit.taskbarBand = Checked(d, IDC_TASKBARBAND);
         if (g_edit.taskbarBand) ReadBandOn(d);
+        g_edit.textLabels  = Checked(d, IDC_TEXTLABELS);
         g_edit.updateCheck = Checked(d, IDC_UPDATES);
     }
     sel = SendDlgItemMessageW(d, IDC_LANGUAGE, CB_GETCURSEL, 0, 0);
@@ -671,6 +858,9 @@ static BOOL Apply(HWND d)
     int shown = 0;
     for (int i = 0; i < LOCK_COUNT; i++) shown += g_edit.lock[i].show;
     if (!shown) {
+        /* Show the boxes the message is about. */
+        ShowPage(d, SETPAGE_INDICATORS, FALSE);
+        SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(d, IDC_SHOW_BASE), TRUE);
         MessageBoxW(d, App_Str(IDS_NEED_ONE), APP_NAME, MB_OK | MB_ICONINFORMATION |
                     (Lang_IsRtl() ? MB_RTLREADING | MB_RIGHT : 0));
         return FALSE;
@@ -942,6 +1132,92 @@ static void DrawPreview(const DRAWITEMSTRUCT *di)
     SelectObject(dc, of);
 }
 
+/* Item height of the page list: room for a title on two lines. Follows
+ * the dialog font, which carries the text size. */
+static UINT NavItemHeight(HWND d)
+{
+    RECT r = { 0, 0, 0, 20 };
+    MapDialogRect(d, &r);
+    return (UINT)min(max(r.bottom, 1), 255);   /* owner-draw fixed maximum */
+}
+
+static COLORREF Mix(COLORREF a, COLORREF b, int pctB)
+{
+    return RGB((GetRValue(a) * (100 - pctB) + GetRValue(b) * pctB) / 100,
+               (GetGValue(a) * (100 - pctB) + GetGValue(b) * pctB) / 100,
+               (GetBValue(a) * (100 - pctB) + GetBValue(b) * pctB) / 100);
+}
+
+/* One page title in the list, styled like Windows 11 Settings: the
+ * selected page gets a soft fill, an accent marker at its leading edge
+ * and semibold text, so it never relies on colour alone. High contrast
+ * uses the system highlight. A mirrored (right-to-left) window mirrors
+ * this DC, so "left" is the leading edge either way. */
+static void DrawNav(HWND d, const DRAWITEMSTRUCT *di)
+{
+    HDC  dc = di->hDC;
+    RECT rc = di->rcItem;
+    BOOL hc = App_HighContrast();
+    COLORREF bg = hc ? GetSysColor(COLOR_BTNFACE) : Theme_Background();
+    HBRUSH b = CreateSolidBrush(bg);
+    FillRect(dc, &rc, b);
+    DeleteObject(b);
+    int dpi = (int)GetDpiForWindow(d);
+    RECT inset = rc;
+    InflateRect(&inset, -MulDiv(2, dpi, 96), -MulDiv(1, dpi, 96));
+    BOOL focusRect = (di->itemState & ODS_FOCUS) && !(di->itemState & ODS_NOFOCUSRECT);
+    if (di->itemID == (UINT)-1) {
+        if (focusRect) DrawFocusRect(dc, &inset);
+        return;
+    }
+    BOOL selected = (di->itemState & ODS_SELECTED) != 0;
+    COLORREF fg = hc ? GetSysColor(selected ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT) : Theme_Text();
+    if (selected && hc) {
+        FillRect(dc, &inset, GetSysColorBrush(COLOR_HIGHLIGHT));
+    } else if (selected) {
+        HBRUSH fill = CreateSolidBrush(Mix(Theme_Background(), Theme_Text(), 10));
+        HGDIOBJ ob = SelectObject(dc, fill), op = SelectObject(dc, GetStockObject(NULL_PEN));
+        int rad = MulDiv(8, dpi, 96);
+        RoundRect(dc, inset.left, inset.top, inset.right + 1, inset.bottom + 1, rad, rad);
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+        DeleteObject(fill);
+        int pw = max(3, MulDiv(3, dpi, 96)), ph = (rc.bottom - rc.top) / 2;
+        RECT pill = { inset.left, rc.top + (rc.bottom - rc.top - ph) / 2, inset.left + pw, 0 };
+        pill.bottom = pill.top + ph;
+        HBRUSH accent = CreateSolidBrush(Theme_AccentColor());
+        HGDIOBJ oa = SelectObject(dc, accent), op2 = SelectObject(dc, GetStockObject(NULL_PEN));
+        RoundRect(dc, pill.left, pill.top, pill.right + 1, pill.bottom + 1, pw, pw);
+        SelectObject(dc, oa);
+        SelectObject(dc, op2);
+        DeleteObject(accent);
+    }
+
+    wchar_t text[128] = L"";
+    LRESULT len = SendMessageW(di->hwndItem, LB_GETTEXTLEN, di->itemID, 0);
+    if (len >= 0 && len < (LRESULT)ARRAYSIZE(text))
+        SendMessageW(di->hwndItem, LB_GETTEXT, di->itemID, (LPARAM)text);
+    Lang_Embed(text, ARRAYSIZE(text));
+    HFONT font = selected && g_navBoldFont ? g_navBoldFont
+               : (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0);
+    HGDIOBJ of = SelectObject(dc, font);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, fg);
+    RECT pad = { 3, 0, 8, 0 };   /* trailing (left), leading (right) padding in DLU */
+    MapDialogRect(d, &pad);
+    RECT tr = { rc.left + pad.right, rc.top, rc.right - pad.left, rc.bottom };
+    UINT fmt = DT_LEFT | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX |
+               Lang_DrawTextFlags();
+    RECT calc = tr;
+    DrawTextW(dc, text, -1, &calc, fmt | DT_CALCRECT);
+    int h = min(calc.bottom - calc.top, tr.bottom - tr.top);
+    tr.top += (tr.bottom - tr.top - h) / 2;
+    tr.bottom = tr.top + h;
+    DrawTextW(dc, text, -1, &tr, fmt);
+    SelectObject(dc, of);
+    if (focusRect) DrawFocusRect(dc, &inset);
+}
+
 static void SettingsHelp(HWND d, UINT text, UINT title)
 {
     MessageBoxW(d, App_Str(text), App_Str(title), MB_OK |
@@ -952,9 +1228,24 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 {
     INT_PTR ret;
     if (ScrollDialog(d, msg, wp, lp)) return TRUE;
+    /* The page list wears the window's background in every theme; combo
+     * drop-down lists keep the edit colours Theme_DialogMessage gives. */
+    if (msg == WM_CTLCOLORLISTBOX && (HWND)lp == GetDlgItem(d, IDC_NAV)) {
+        BOOL hc = App_HighContrast();
+        SetBkColor((HDC)wp, hc ? GetSysColor(COLOR_BTNFACE) : Theme_Background());
+        SetTextColor((HDC)wp, hc ? GetSysColor(COLOR_BTNTEXT) : Theme_Text());
+        return (INT_PTR)Theme_BackgroundBrush();
+    }
     if (ThemeMessage(d, msg, wp, lp, &ret)) return ret;
 
     switch (msg) {
+    case WM_MEASUREITEM: {
+        /* Sent while the list is created, before WM_INITDIALOG. */
+        MEASUREITEMSTRUCT *mi = (MEASUREITEMSTRUCT *)lp;
+        if (mi->CtlType != ODT_LISTBOX || mi->CtlID != IDC_NAV) break;
+        mi->itemHeight = NavItemHeight(d);
+        return TRUE;
+    }
     case WM_INITDIALOG: {
         g_dlg  = d;
         g_tip  = NULL;   /* the last window's went with it */
@@ -975,8 +1266,14 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (g_headingFont)
             for (int k = 0; k < HEADING_COUNT; k++)
                 SendDlgItemMessageW(d, IDC_HDR_BASE + k, WM_SETFONT, (WPARAM)g_headingFont, TRUE);
+        g_navBoldFont = DeriveFont(d, FW_SEMIBOLD, 100);
         SetSettingsText(d);
         LoadControls(d, &g_edit, Autostart_IsEnabled());
+        SendDlgItemMessageW(d, IDC_NAV, LB_SETITEMHEIGHT, 0, NavItemHeight(d));
+        ShowPage(d, g_page, FALSE);
+#ifdef LOCKLIGHTS_WINDOW_TEST
+        CheckPages(d);
+#endif
         g_recheckSpeech = FALSE;
         if (!lp) UpdateSpeechControls(d, FALSE);
         Theme_ApplyDialog(d);
@@ -1016,6 +1313,10 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_DRAWITEM: {
         const DRAWITEMSTRUCT *di = (const DRAWITEMSTRUCT *)lp;
+        if (di->CtlType == ODT_LISTBOX && di->CtlID == IDC_NAV) {
+            DrawNav(d, di);
+            return TRUE;
+        }
         switch (di->CtlID) {
         case IDC_COLOR_ON:   DrawSwatch(di, g_edit.onColor);   return TRUE;
         case IDC_COLOR_OFF:  DrawSwatch(di, g_edit.offColor);  return TRUE;
@@ -1070,10 +1371,20 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_COMMAND: {
         int id = LOWORD(wp), code = HIWORD(wp);
+        if (id == IDC_NAV) {
+            if (code == LBN_SELCHANGE) {
+                LRESULT sel = SendMessageW((HWND)lp, LB_GETCURSEL, 0, 0);
+                if (sel >= 0) ShowPage(d, (int)sel, FALSE);
+            }
+            return TRUE;
+        }
         if (g_loading) break;
+        /* The label boxes for the tray icons (not the text-label boxes,
+         * whose ids sit between them) redraw the preview as you type. */
         if ((id >= IDC_SHOW_BASE && id < IDC_SHOW_BASE + LOCK_COUNT && code == BN_CLICKED) ||
             (id >= IDC_HIDE_BASE && id < IDC_HIDE_BASE + LOCK_COUNT && code == BN_CLICKED) ||
-            (id >= IDC_ON_BASE && id < IDC_OFF_BASE + LOCK_COUNT && code == EN_CHANGE) ||
+            (((id >= IDC_ON_BASE && id < IDC_ON_BASE + LOCK_COUNT) ||
+              (id >= IDC_OFF_BASE && id < IDC_OFF_BASE + LOCK_COUNT)) && code == EN_CHANGE) ||
             ((id == IDC_STYLE || id == IDC_OFFSTYLE) && code == CBN_SELCHANGE) ||
             (id >= IDC_KEEP_BASE && id < IDC_KEEP_BASE + LOCK_COUNT && code == CBN_SELCHANGE) ||
             (id == IDC_COMBINE && code == BN_CLICKED)) {
@@ -1162,6 +1473,10 @@ static INT_PTR CALLBACK DlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         if (big)       DestroyIcon(big);
         if (smallIcon) DestroyIcon(smallIcon);
         if (g_headingFont) { DeleteObject(g_headingFont); g_headingFont = NULL; }
+        if (g_navBoldFont) { DeleteObject(g_navBoldFont); g_navBoldFont = NULL; }
+#ifdef LOCKLIGHTS_WINDOW_TEST
+        RemovePropW(d, L"LockLights.TestPagesOk");
+#endif
         if (g_mons) { HeapFree(GetProcessHeap(), 0, g_mons); g_mons = NULL; }
         g_nMons = 0;
         break;
@@ -1197,21 +1512,120 @@ void Dialog_StartMinimized(void)
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
+/* An open drop-down list owns the keyboard: leave Ctrl+Tab to it. */
+static BOOL ComboDropped(HWND h)
+{
+    for (int k = 0; k < 2 && h; k++, h = GetParent(h)) {
+        wchar_t cls[16];
+        if (GetClassNameW(h, cls, ARRAYSIZE(cls)) && lstrcmpiW(cls, WC_COMBOBOXW) == 0)
+            return SendMessageW(h, CB_GETDROPPEDSTATE, 0, 0) != 0;
+    }
+    return FALSE;
+}
+
+/* Does a button's or label's text underline `ch` ("&P")? */
+static BOOL HasMnemonic(HWND h, wchar_t ch)
+{
+    wchar_t cls[16], text[256];
+    if (!GetClassNameW(h, cls, ARRAYSIZE(cls))) return FALSE;
+    BOOL isStatic = lstrcmpiW(cls, WC_STATICW) == 0;
+    if (!isStatic && lstrcmpiW(cls, WC_BUTTONW) != 0) return FALSE;  /* edits hold the user's text */
+    LONG style = GetWindowLongW(h, GWL_STYLE);
+    if (isStatic && (style & SS_NOPREFIX)) return FALSE;
+    if (!isStatic && (style & BS_TYPEMASK) == BS_OWNERDRAW) return FALSE;
+    GetWindowTextW(h, text, ARRAYSIZE(text));
+    for (const wchar_t *p = text; *p; p++) {
+        if (*p != L'&') continue;
+        if (p[1] == L'&') { p++; continue; }
+        return p[1] && CharUpperW((LPWSTR)(UINT_PTR)p[1]) == CharUpperW((LPWSTR)(UINT_PTR)ch);
+    }
+    return FALSE;
+}
+
+/* Mnemonics (Alt+letter, or a bare letter while a button has focus) for
+ * the page on show only. The dialog manager would also match a control
+ * on a hidden page: "&Presets" would answer Alt+P on the Pop-up page. So
+ * match visible, enabled controls here, the way it does: the next one
+ * after the focus; a label passes on to the control after it; a lone
+ * match on a button presses it. TRUE if the key was dealt with. */
+static BOOL PageMnemonic(HWND d, wchar_t ch)
+{
+    HWND focus = GetFocus(), first = NULL, target = NULL;
+    BOOL after = !(focus && IsChild(d, focus)), hidden = FALSE;
+    int matches = 0;
+    /* Search after the focus, then wrap round (the focus itself last). */
+    for (int pass = 0; pass < 2 && !first; pass++) {
+        for (HWND h = GetWindow(d, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT)) {
+            BOOL isFocus = h == focus;
+            if (isFocus && pass == 0) after = TRUE;
+            if (!HasMnemonic(h, ch)) continue;
+            if (!IsWindowVisible(h) || !IsWindowEnabled(h)) { hidden = TRUE; continue; }
+            if (pass == 0) matches++;
+            if (after && !first && !(isFocus && pass == 0)) first = h;
+        }
+        after = TRUE;
+    }
+    if (!first) return hidden;   /* only hidden ones: as if nothing matched */
+    wchar_t cls[16];
+    GetClassNameW(first, cls, ARRAYSIZE(cls));
+    target = lstrcmpiW(cls, WC_STATICW) == 0 ? GetNextDlgTabItem(d, first, FALSE) : first;
+    if (!target) return TRUE;
+    LONG type = GetWindowLongW(target, GWL_STYLE) & BS_TYPEMASK;
+    BOOL button = GetClassNameW(target, cls, ARRAYSIZE(cls)) && lstrcmpiW(cls, WC_BUTTONW) == 0;
+    if (button && matches == 1 && (type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON)) {
+        SendMessageW(target, BM_CLICK, 0, 0);
+        return TRUE;
+    }
+    SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)target, TRUE);
+    if (button && matches == 1 && type != BS_GROUPBOX) SendMessageW(target, BM_CLICK, 0, 0);
+    return TRUE;
+}
+
+/* When large text has given the window scroll bars, keep the focused
+ * control in view after a key moves the focus: neither the dialog
+ * manager nor our page mnemonics scroll for it. */
+static void ScrollFocusIntoView(void)
+{
+    HWND focus = GetFocus();
+    if (!focus || !g_dlg || !IsChild(g_dlg, focus) ||
+        !(GetWindowLongPtrW(g_dlg, GWL_STYLE) & (WS_HSCROLL | WS_VSCROLL))) return;
+    RECT r, view;
+    GetWindowRect(focus, &r);
+    MapWindowPoints(NULL, g_dlg, (POINT *)&r, 2);
+    GetClientRect(g_dlg, &view);
+    if (r.left < 0 || r.right > view.right)
+        ScrollBy(g_dlg, SB_HORZ, r.left < 0 ? r.left : r.right - view.right);
+    if (r.top < 0 || r.bottom > view.bottom)
+        ScrollBy(g_dlg, SB_VERT, r.top < 0 ? r.top : r.bottom - view.bottom);
+}
+
 BOOL Dialog_HandleMessage(MSG *msg)
 {
-    if (!g_dlg || !IsDialogMessageW(g_dlg, msg)) return FALSE;
-    HWND focus = GetFocus();
-    if (focus && g_dlg && IsChild(g_dlg, focus) &&
-        (GetWindowLongPtrW(g_dlg, GWL_STYLE) & (WS_HSCROLL | WS_VSCROLL))) {
-        RECT r, view;
-        GetWindowRect(focus, &r);
-        MapWindowPoints(NULL, g_dlg, (POINT *)&r, 2);
-        GetClientRect(g_dlg, &view);
-        if (r.left < 0 || r.right > view.right)
-            ScrollBy(g_dlg, SB_HORZ, r.left < 0 ? r.left : r.right - view.right);
-        if (r.top < 0 || r.bottom > view.bottom)
-            ScrollBy(g_dlg, SB_VERT, r.top < 0 ? r.top : r.bottom - view.bottom);
+    if (g_dlg && (msg->hwnd == g_dlg || IsChild(g_dlg, msg->hwnd))) {
+        BOOL alt = msg->message == WM_SYSCHAR;
+        BOOL bare = msg->message == WM_CHAR && msg->wParam > L' ' &&
+                    !(SendMessageW(msg->hwnd, WM_GETDLGCODE, msg->wParam, (LPARAM)msg) &
+                      (DLGC_WANTCHARS | DLGC_WANTALLKEYS | DLGC_HASSETSEL));
+        if ((alt || bare) && PageMnemonic(g_dlg, (wchar_t)msg->wParam)) {
+            ScrollFocusIntoView();
+            return TRUE;
+        }
     }
+    /* Ctrl+Tab / Ctrl+Shift+Tab (and Ctrl+PgDn / Ctrl+PgUp) step through
+     * the pages, as in a tabbed window. Caught before IsDialogMessage,
+     * which would treat Ctrl+Tab as Tab. Focus moves into the new page if
+     * it was in the old one; on the page list it stays there. */
+    if (g_dlg && msg->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0 &&
+        (msg->wParam == VK_TAB || msg->wParam == VK_NEXT || msg->wParam == VK_PRIOR) &&
+        (msg->hwnd == g_dlg || IsChild(g_dlg, msg->hwnd)) && !ComboDropped(msg->hwnd)) {
+        BOOL back = msg->wParam == VK_PRIOR || (msg->wParam == VK_TAB && GetKeyState(VK_SHIFT) < 0);
+        HWND nav = GetDlgItem(g_dlg, IDC_NAV);
+        ShowPage(g_dlg, (g_page + (back ? SETPAGE_COUNT - 1 : 1)) % SETPAGE_COUNT, msg->hwnd != nav);
+        ScrollFocusIntoView();
+        return TRUE;
+    }
+    if (!g_dlg || !IsDialogMessageW(g_dlg, msg)) return FALSE;
+    ScrollFocusIntoView();
     return TRUE;
 }
 

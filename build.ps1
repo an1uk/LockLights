@@ -1,6 +1,6 @@
 # Builds build\<arch>\LockLights.exe with LLVM-MinGW (or another MinGW-w64).
 #   powershell -ExecutionPolicy Bypass -File build.ps1 [-Arch x64|arm64] [-Werror] [-Debug] [-Store] [-Define NAME=VALUE,...]
-# -Define is for test builds only (e.g. LOCKLIGHTS_BAND_TWO_LINE_DIP=30).
+# -Define is for test builds only (e.g. LOCKLIGHTS_TEST_TEXT_SCALE=200).
 param(
     [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64',
     [switch]$Werror,

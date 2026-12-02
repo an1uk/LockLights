@@ -17,15 +17,16 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
     private const string WindowClass = "LockLightsWnd";
     private const string ChangedEvent = @"Local\LockLights.Changed";
 
-    // Short names (English; translations come from LockLights.exe): the
-    // dot beside each already says it's a lock.
-    private static readonly (string Key, string Name, int Vk, bool DefShow)[] Locks =
+    // Short names and text labels (English; translations come from
+    // LockLights.exe, and the user's own labels from its settings): the dot
+    // beside each already says it's a lock.
+    private static readonly (string Key, string Name, string Label, int Vk, bool DefShow)[] Locks =
     [
-        ("Caps", "Caps", 0x14, true),
-        ("Num", "Num", 0x90, true),
-        ("Scroll", "Scroll", 0x91, false),
-        ("Insert", "Insert", 0x2D, false),
-        ("Kana", "Kana", 0x15, false),
+        ("Caps", "Caps", "CAPS", 0x14, true),
+        ("Num", "Num", "NUM", 0x90, true),
+        ("Scroll", "Scroll", "SCRL", 0x91, false),
+        ("Insert", "Insert", "INS", 0x2D, false),
+        ("Kana", "Kana", "KANA", 0x15, false),
     ];
 
     private readonly WrappedDockItem _band;
@@ -34,6 +35,7 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
     private volatile bool _stopping;
     private string _shownKey = string.Empty;
     private ListItem[] _items = [];
+    private LockItem[] _locks = [];
 
     public DockProvider()
     {
@@ -93,6 +95,9 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
         Strings.Follow(hwnd, exe);
         string ini = IniPath(exe);
         uint shared = ReadColor(ini, "General", "OnColor", 0x2EA043);
+        // Parsed as LockLights parses it (GetPrivateProfileInt), so odd
+        // hand-edited values mean the same thing in both.
+        bool labels = Native.IniInt(ini, "General", "TextLabels", 1) != 0;
         byte[] keys = Native.KeyboardState();
 
         // Which locks to show, in LockLights' order.
@@ -110,13 +115,14 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
         if (key != _shownKey)
         {
             _shownKey = key;
-            _items = new ListItem[shown.Count];
+            _locks = new LockItem[shown.Count];
             for (int k = 0; k < shown.Count; k++)
             {
                 int lockIndex = shown[k];
-                _items[k] = new ListItem(new ToggleCommand(lockIndex, Locks[lockIndex].Key)) { Title = Strings.Get(Strings.ShortNameBase + (uint)lockIndex, Locks[lockIndex].Name) };
+                _locks[k] = new LockItem(new ToggleCommand(lockIndex, Locks[lockIndex].Key));
             }
 
+            _items = _locks;
             _band.Items = _items;
         }
 
@@ -125,16 +131,27 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
             int i = shown[k];
             bool on = (keys[Locks[i].Vk] & 1) != 0;
             uint color = ReadColor(ini, Locks[i].Key, "OnColor", shared);
-            // The state goes in the title: the compact Dock hides subtitles.
+            // The title is the text label, as on the taskbar (none with
+            // labels off: the dot alone); the lit or grey dot shows the
+            // state. The full state ("Caps On") goes in the subtitle, which
+            // the compact Dock hides but screen readers can still reach.
+            string label = TidyLabel(Native.IniString(ini, Locks[i].Key, "Label", string.Empty, LabelChars + 1));
+            if (label.Length == 0)
+            {
+                label = Strings.Get(Strings.TextLabelBase + (uint)i, Locks[i].Label);
+            }
+
             string name = Strings.Get(Strings.ShortNameBase + (uint)i, Locks[i].Name);
-            _items[k].Title = Strings.NameAndState(name, on ? Strings.Get(Strings.On, "On") : Strings.Get(Strings.Off, "Off"));
-            _items[k].Icon = MakeIcon(on ? color : 0x8A8A8A, on);
+            _locks[k].Title = labels ? label : string.Empty;
+            _locks[k].Subtitle = Strings.NameAndState(name, on ? Strings.Get(Strings.On, "On") : Strings.Get(Strings.Off, "Off"));
+            _locks[k].Icon = MakeIcon(on ? color : 0x8A8A8A, on);
         }
     }
 
     private void ShowNotRunning()
     {
         _shownKey = "-";
+        _locks = [];
         _items = [new ListItem(new StartCommand()) { Title = "LockLights", Subtitle = Strings.Get(Strings.NotRunning, "Not running") }];
         _band.Items = _items;
     }
@@ -154,6 +171,42 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
 
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LockLights", "LockLights.ini");
     }
+
+    /// <summary>The longest text label, as in LockLights.</summary>
+    private const int LabelChars = 8;
+
+    /// <summary>A label tidied exactly as LockLights tidies it: no half
+    /// surrogate pair left where it was cut, spaces and tabs trimmed, and
+    /// nothing visible (only spaces or zero-width marks) means the
+    /// default (empty).</summary>
+    private static string TidyLabel(string s)
+    {
+        if (s.Length > LabelChars)
+        {
+            s = s[..LabelChars];
+        }
+
+        if (s.Length > 0 && char.IsHighSurrogate(s[^1]))
+        {
+            s = s[..^1];
+        }
+
+        s = s.Trim(' ', '\t');
+        foreach (char c in s)
+        {
+            if (!Invisible(c))
+            {
+                return s;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static bool Invisible(char c) =>
+        (int)c is 0x20 or 0x09 or 0xA0 or 0xAD or 0x34F or 0x180E or 0x3000 or 0xFEFF
+        or (>= 0x2000 and <= 0x200F) or (>= 0x2028 and <= 0x202F)
+        or (>= 0x205F and <= 0x206F) or (>= 0xFE00 and <= 0xFE0F);
 
     private static uint ReadColor(string ini, string section, string key, uint def)
     {
@@ -176,8 +229,29 @@ internal sealed partial class DockProvider : CommandProvider, IDisposable
         return new IconInfo(data, data);
     }
 
-    /// <summary>Asks LockLights to toggle a lock, the same as clicking its
-    /// tray icon (so "Keep on/off" still applies).</summary>
+    /// <summary>A lock's button. Its title may be empty (text labels off),
+    /// which the toolkit would otherwise replace with the command's name
+    /// ("Turn on or off").</summary>
+    private sealed partial class LockItem(ICommand command) : ListItem(command)
+    {
+        private string _title = string.Empty;
+
+        public override string Title
+        {
+            get => _title;
+            set
+            {
+                if (_title != value)
+                {
+                    _title = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+    }
+
+    /// <summary>Asks LockLights to toggle a lock. Like a click on its tray
+    /// icon, it does nothing while "Keep on/off" holds that lock.</summary>
     private sealed partial class ToggleCommand : InvokableCommand
     {
         private static readonly uint ToggleMessage = Native.RegisterWindowMessage("LockLights.Toggle");

@@ -55,6 +55,12 @@ void App_GetLook(const Settings *s, IconLook *look);
 /* The same for lock i alone, with its own "on" colour (if any). */
 void App_GetLockLook(const Settings *s, int i, IconLook *look);
 
+/* Colours for lock i's text label and round light on background bg, lit
+ * (`on`) or not: the lock's own colour (the label made legible against
+ * bg) or a dim grey; the system's colours in high-contrast mode. */
+COLORREF App_LabelColor(const Settings *s, int i, BOOL on, COLORREF bg);
+COLORREF App_DotColor(const Settings *s, int i, BOOL on, COLORREF bg);
+
 /* About box with a link to the project page. owner may be NULL. */
 void App_ShowAbout(HWND owner);
 
@@ -66,11 +72,12 @@ void App_InitLinkControl(void);
  * as a window closing or an update check). */
 void App_Trim(void);
 
-/* Taskbar band (band.c) callbacks: a click on lock "lock" (-1: between
- * locks), a right-click at screen point (x, y), and whether the band is
- * showing (while it is, the tray holds one plain LockLights icon instead of
- * the indicators). */
+/* Taskbar band (band.c) callbacks: a single click on lock "lock" (-1:
+ * between locks), a double click anywhere on the band, a right-click at
+ * screen point (x, y), and whether the band is showing (while it is, the
+ * tray holds one plain LockLights icon instead of the indicators). */
 void App_IndicatorClick(int lock);
+void App_IndicatorDoubleClick(void);
 void App_IndicatorMenu(int x, int y);
 void App_BandShown(BOOL shown);
 

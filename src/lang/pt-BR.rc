@@ -111,4 +111,8 @@ BEGIN
     375 "Testar voz"
     376 "Configurações de fala do Windows"
     377 "Configurações de som do Windows"
+    384 "Barra de tarefas e Dock"
+    385 "Barra de tarefas e rótulos"
+    386 "Pop-up e som"
+    387 "Geral"
 END

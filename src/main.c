@@ -45,6 +45,7 @@
 
 #define COMBINED_ID   100 /* tray icon id in combined mode (separate: lock index) */
 #define APP_ID        101 /* plain app icon while the taskbar band shows the locks */
+#define BAND_ID       102 /* not a tray icon: a click on the taskbar band */
 
 #define TIMER_REFRESH 1   /* one-shot: read lock states shortly after an event */
 #define TIMER_RETRY   2   /* retry adding tray icons if Explorer is not ready  */
@@ -53,6 +54,7 @@
 
 #define TIMER_SPEAK   5   /* coalesce rapid changes into one spoken update */
 #define TIMER_SPEECH_END 6 /* active only until Windows finishes speaking */
+#define TIMER_CLICK   7   /* a single click waits this out: was it a double? */
 #define REFRESH_DELAY_MS   30
 #define RETRY_MAX          30
 #define POLL_MS            1000
@@ -87,8 +89,13 @@ static UINT     g_msgToggle;            /* add-on asks: toggle lock wParam */
 
 /* ---- strings ----------------------------------------------------------- */
 
-static struct { UINT id; wchar_t *s; } g_strings[160];
+static struct { UINT id; wchar_t *s; } g_strings[256];
 static int g_stringCount;
+/* Past the cache's end, strings are still looked up (text must never
+ * vanish), each into the oldest of a few reused slots: callers copy a
+ * string straight away, and never hold more than a couple at once. */
+static wchar_t *g_overflow[16];
+static int g_overflowNext;
 
 /* Find string `id` in one language's string table. String tables are
  * stored in blocks of 16 length-prefixed (not NUL-terminated) strings. */
@@ -114,11 +121,16 @@ const wchar_t *App_Str(UINT id)
     if (!res) res = FindString(id, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), &len);
     if (!res) len = 0;
 
-    if (g_stringCount == (int)ARRAYSIZE(g_strings)) return L"";
     wchar_t *s = HeapAlloc(GetProcessHeap(), 0, ((size_t)len + 1) * sizeof(wchar_t));
     if (!s) return L"";
     if (len > 0) memcpy(s, res, (size_t)len * sizeof(wchar_t));
     s[len] = 0;
+    if (g_stringCount == (int)ARRAYSIZE(g_strings)) {
+        wchar_t **slot = &g_overflow[g_overflowNext];
+        g_overflowNext = (g_overflowNext + 1) % (int)ARRAYSIZE(g_overflow);
+        if (*slot) HeapFree(GetProcessHeap(), 0, *slot);
+        return *slot = s;
+    }
     g_strings[g_stringCount].id = id;
     g_strings[g_stringCount].s  = s;
     g_stringCount++;
@@ -132,6 +144,11 @@ void App_ClearStrings(void)
     for (int i = 0; i < g_stringCount; i++)
         HeapFree(GetProcessHeap(), 0, g_strings[i].s);
     g_stringCount = 0;
+    for (int i = 0; i < (int)ARRAYSIZE(g_overflow); i++) {
+        if (g_overflow[i]) HeapFree(GetProcessHeap(), 0, g_overflow[i]);
+        g_overflow[i] = NULL;
+    }
+    g_overflowNext = 0;
 }
 
 /* ---- resource use ------------------------------------------------------ */
@@ -258,6 +275,23 @@ void App_GetLockLook(const Settings *s, int i, IconLook *lk)
     App_GetLook(s, lk);
     /* High contrast keeps the theme's own colours for every lock. */
     if (!lk->highContrast) lk->onColor = Settings_LockColor(s, i);
+}
+
+COLORREF App_LabelColor(const Settings *s, int i, BOOL on, COLORREF bg)
+{
+    if (App_HighContrast()) return GetSysColor(on ? COLOR_HIGHLIGHT : COLOR_GRAYTEXT);
+    /* 3:1 is the minimum for large or bold text; only lift the colour as
+     * far as that, so it stays the colour the user chose. */
+    return on ? Icon_LegibleColor(Settings_LockColor(s, i), bg, 3.0f) : Icon_DimColor(bg);
+}
+
+COLORREF App_DotColor(const Settings *s, int i, BOOL on, COLORREF bg)
+{
+    if (App_HighContrast()) return GetSysColor(on ? COLOR_HIGHLIGHT : COLOR_GRAYTEXT);
+    /* Lifted like the label (3:1 for a state graphic), or a lit dot in the
+     * accent colour on an accent taskbar would vanish beside the grey
+     * "off" ring and read as the dimmer of the two. */
+    return on ? Icon_LegibleColor(Settings_LockColor(s, i), bg, 3.0f) : Icon_DimColor(bg);
 }
 
 /* ---- icons ------------------------------------------------------------- */
@@ -738,7 +772,8 @@ UINT App_SurfaceStatus(void)
     if (g_trayWaiting) return IDS_SHELL_WAIT;
     if (STORE_EDITION) return g_settings.taskButton ? IDS_BUTTON_ACTIVE : IDS_TRAY_ACTIVE;
     if (!g_settings.taskbarBand) return IDS_TRAY_ACTIVE;
-    return g_bandShown ? IDS_BAND_ACTIVE : IDS_BAND_FALLBACK;
+    if (!g_bandShown) return IDS_BAND_FALLBACK;
+    return g_settings.textLabels ? IDS_BAND_ACTIVE : IDS_BAND_ACTIVE_LIGHTS;
 }
 
 /* Create, update or remove the taskbar band to match the settings. */
@@ -764,14 +799,99 @@ void App_BandShown(BOOL shown)
     Dialog_UpdateStatus();
 }
 
-void App_IndicatorClick(int lock)
+/* ---- clicks -------------------------------------------------------------- */
+
+/* On the tray icons and the taskbar band a single click toggles the lock
+ * under it (if Settings allows) and a double click opens Settings. The
+ * point is that a stray click never brings up a big window: a single click
+ * that has nothing to toggle does nothing, since the icons already show the
+ * state. So that a double click doesn't also toggle, a single click only
+ * acts once the double-click time has passed without a second one. */
+#define CLICK_NONE (-2)          /* no single click waiting               */
+static int   g_clickLock = CLICK_NONE; /* the lock it toggles, or -1      */
+static UINT  g_clickId;          /* tray icon id it was on, or BAND_ID    */
+
+/* A double click on a tray icon comes as two NIN_SELECTs (one per
+ * button-up) plus a WM_LBUTTONDBLCLK, in either order; whichever shows the
+ * double first handles it, and the other is skipped once. */
+enum { SKIP_NONE, SKIP_SELECT, SKIP_DBLCLK };
+static int   g_skip;
+static DWORD g_skipAt;
+
+/* Whether a click (or the menu) may toggle lock i. A held lock is left
+ * alone rather than toggled only for Keep to put it straight back. */
+static BOOL CanClickToggle(int i)
 {
-    if (g_settings.clickToggle && lock >= 0 && lock < LOCK_COUNT) {
+    return i >= 0 && i < LOCK_COUNT && g_settings.clickToggle &&
+           g_settings.lock[i].show && g_settings.lock[i].keep == KEEP_ANY;
+}
+
+/* The waiting single click: no second click came, so act on it now. */
+static void ClickFire(void)
+{
+    KillTimer(g_hwnd, TIMER_CLICK);
+    int lock = g_clickLock;
+    g_clickLock = CLICK_NONE;
+    if (CanClickToggle(lock)) {
         Locks_Toggle(lock);
         ScheduleRefresh();
-    } else {
-        Dialog_Show();
     }
+}
+
+static void ClickStart(UINT id, int lock)
+{
+    if (g_clickLock != CLICK_NONE) ClickFire(); /* quick clicks on two places */
+    g_clickLock = lock;
+    g_clickId   = id;
+    SetTimer(g_hwnd, TIMER_CLICK, GetDoubleClickTime(), NULL);
+}
+
+static void ClickDouble(int skip)
+{
+    KillTimer(g_hwnd, TIMER_CLICK);
+    g_clickLock = CLICK_NONE;
+    /* Set before Dialog_Show, which may pump the message that's skipped. */
+    g_skip   = skip;
+    g_skipAt = GetTickCount();
+    Dialog_Show();
+}
+
+/* TRUE if this event is the other half of a double click already handled.
+ * The window allows for the second press being held a little. */
+static BOOL Skip(int what)
+{
+    if (g_skip != what) return FALSE;
+    g_skip = SKIP_NONE;
+    return GetTickCount() - g_skipAt <= 2 * GetDoubleClickTime();
+}
+
+/* NIN_SELECT: a mouse click on tray icon id, anchor (x, y). */
+static void TraySelect(UINT id, int x, int y)
+{
+    if (Skip(SKIP_SELECT)) return;
+    if (g_clickLock != CLICK_NONE && g_clickId == id) {
+        ClickDouble(SKIP_DBLCLK);   /* second click before the shell's DBLCLK */
+        return;
+    }
+    int lock = id == APP_ID      ? -1 /* the plain icon has no lock */
+             : id == COMBINED_ID ? CombinedHit(x, y)
+             : (int)id;
+    ClickStart(id, lock);
+}
+
+static void TrayDoubleClick(void)
+{
+    if (!Skip(SKIP_DBLCLK)) ClickDouble(SKIP_SELECT);
+}
+
+void App_IndicatorClick(int lock)
+{
+    ClickStart(BAND_ID, lock);
+}
+
+void App_IndicatorDoubleClick(void)
+{
+    ClickDouble(SKIP_NONE);   /* the band itself drops the button-up after it */
 }
 
 static void Rebuild(void)
@@ -826,7 +946,7 @@ static void Command(UINT cmd)
 {
     if (cmd >= IDM_LOCK_BASE && cmd < IDM_LOCK_BASE + LOCK_COUNT) {
         int i = (int)(cmd - IDM_LOCK_BASE);
-        if (g_settings.clickToggle && g_settings.lock[i].show && g_settings.lock[i].keep == KEEP_ANY) {
+        if (CanClickToggle(i)) {
             Locks_Toggle(i);
             ScheduleRefresh();
         } else Dialog_Show();
@@ -847,6 +967,14 @@ void App_IndicatorMenu(int x, int y) { ShowMenu(x, y); }
 
 static void ShowMenu(int x, int y)
 {
+    /* A single click still waiting out the double-click time would toggle
+     * inside the menu's modal loop, leaving its items stale and its Toggle
+     * item undoing the click. A right click that soon is a different
+     * gesture, like a double click, so the waiting click is dropped; the
+     * key press it would send can't be read back reliably in time to build
+     * the menu from. */
+    KillTimer(g_hwnd, TIMER_CLICK);
+    g_clickLock = CLICK_NONE;
     HMENU m = CreatePopupMenu();
     if (!m) return;
     if (!STORE_EDITION && Update_Latest()[0]) {
@@ -859,7 +987,7 @@ static void ShowMenu(int x, int y)
         if (!g_settings.lock[i].show) continue;
         wchar_t state[128], item[192];
         Lang_LockState(state, ARRAYSIZE(state), IDS_TIP_FMT, Locks_Name(i), g_state[i]);
-        BOOL canToggle = g_settings.clickToggle && g_settings.lock[i].keep == KEEP_ANY;
+        BOOL canToggle = CanClickToggle(i);
         if (canToggle)
             StringCchPrintfW(item, ARRAYSIZE(item), L"%s (%s)", state, App_Str(IDS_DOCK_TOGGLE));
         AppendMenuW(m, MF_STRING,
@@ -916,6 +1044,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             HRESULT hr = Speech_Finish();
             if (hr != S_FALSE) KillTimer(hwnd, TIMER_SPEECH_END);
             if (FAILED(hr)) Dialog_SpeechFailed();
+        } else if (wp == TIMER_CLICK) {
+            ClickFire();
         } else if (wp == TIMER_POLL) {
             Refresh(FALSE);
         } else if (!STORE_EDITION && wp == TIMER_UPDATE) {
@@ -939,19 +1069,22 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case WM_CONTEXTMENU:
             ShowMenu(GET_X_LPARAM(wp), GET_Y_LPARAM(wp));
             break;
-        case NIN_SELECT:
+        case NIN_SELECT:        /* mouse: each click's button-up */
+            TraySelect(id, GET_X_LPARAM(wp), GET_Y_LPARAM(wp));
+            break;
+        case WM_LBUTTONDBLCLK:
+            TrayDoubleClick();
+            break;
         case NIN_KEYSELECT:
+            /* Enter or Space on a focused icon is deliberate, so it acts at
+             * once, and opens Settings when there's nothing to toggle. */
             if (id == APP_ID) {
                 Dialog_Show(); /* the plain icon is only for Settings */
-            } else if (id == COMBINED_ID && LOWORD(lp) == NIN_KEYSELECT && g_settings.clickToggle) {
-                ShowMenu(GET_X_LPARAM(wp), GET_Y_LPARAM(wp));
-            } else if (g_settings.clickToggle) {
-                int lock = id == COMBINED_ID ? CombinedHit(GET_X_LPARAM(wp), GET_Y_LPARAM(wp))
-                                             : (int)id;
-                if (lock >= 0 && lock < LOCK_COUNT) {
-                    Locks_Toggle(lock);
-                    ScheduleRefresh();
-                }
+            } else if (id == COMBINED_ID && g_settings.clickToggle) {
+                ShowMenu(GET_X_LPARAM(wp), GET_Y_LPARAM(wp)); /* which lock? */
+            } else if (CanClickToggle((int)id)) {
+                Locks_Toggle((int)id);
+                ScheduleRefresh();
             } else {
                 Dialog_Show();
             }
@@ -1023,8 +1156,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     default:
         if (!STORE_EDITION && msg == g_msgToggle && g_msgToggle) {
-            /* From the Dock add-on: same path as clicking a tray icon. */
-            if (wp < LOCK_COUNT) { Locks_Toggle((int)wp); ScheduleRefresh(); }
+            /* From the Dock add-on. Like a click, it leaves alone a lock
+             * that Keep holds (toggling would only flicker until Keep
+             * put it back); the Dock has no click-to-toggle setting of
+             * its own, so that one isn't checked. */
+            if (wp < LOCK_COUNT && g_settings.lock[wp].keep == KEEP_ANY) {
+                Locks_Toggle((int)wp);
+                ScheduleRefresh();
+            }
             return 0;
         }
         if (msg == g_msgTaskbarCreated && g_msgTaskbarCreated) {
@@ -1098,6 +1237,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof wc);
     wc.cbSize        = sizeof wc;
+    wc.style         = CS_DBLCLKS; /* asks the shell for tray WM_LBUTTONDBLCLK too */
     wc.lpfnWndProc   = WndProc;
     wc.hInstance     = hInst;
     wc.lpszClassName = WND_CLASS;

@@ -1,9 +1,11 @@
 #include "settings.h"
 #include "app.h"
+#include "resource.h"
 #include <strsafe.h>
 #include <appmodel.h>
 #include <shellapi.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define RUN_KEY      L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define APPROVED_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run"
@@ -14,6 +16,7 @@ const wchar_t *const OFF_NAMES[OFF_COUNT]     = { L"Flat", L"Unlit", L"Outline",
 const wchar_t *const KEEP_NAMES[KEEP_COUNT]   = { L"Any", L"On", L"Off" };
 const wchar_t *const POS_NAMES[POS_COUNT]     = { L"Top", L"Third", L"Centre", L"TwoThirds", L"Bottom" };
 const wchar_t *const BANDON_NAMES[BANDON_COUNT] = { L"Main", L"All", L"Monitor" };
+const wchar_t *const INDICATOR_NAMES[INDICATOR_COUNT] = { L"Dot", L"Icon" };
 
 /* Index of `name` in `names`, or `def` if it is not there. */
 static int LookupName(const wchar_t *name, const wchar_t *const *names, int count, int def)
@@ -119,6 +122,39 @@ COLORREF Settings_LockColor(const Settings *s, int i)
     return s->lock[i].color != CLR_INVALID ? s->lock[i].color : s->onColor;
 }
 
+const wchar_t *Settings_LockLabel(const Settings *s, int i)
+{
+    return s->lock[i].label[0] ? s->lock[i].label : App_Str(IDS_TEXT_LABEL_BASE + (UINT)i);
+}
+
+/* Characters that draw nothing: spaces, zero-width and format marks. */
+static BOOL InvisibleChar(wchar_t c)
+{
+    return c == L' ' || c == L'\t' || c == 0x00A0 || c == 0x00AD || c == 0x034F
+        || c == 0x180E || (c >= 0x2000 && c <= 0x200F) || (c >= 0x2028 && c <= 0x202F)
+        || (c >= 0x205F && c <= 0x206F) || c == 0x3000
+        || (c >= 0xFE00 && c <= 0xFE0F) || c == 0xFEFF;
+}
+
+/* Trim spaces from a text label, and never leave half a surrogate pair
+ * where a long value was cut to fit. A label with nothing visible (only
+ * spaces or zero-width marks) means "the default": it would otherwise
+ * show as a light with no text. */
+static void TidyTextLabel(wchar_t *t)
+{
+    size_t n = 0;
+    while (n < TEXT_LABEL_MAX - 1 && t[n]) n++;
+    t[n] = 0;
+    if (n && IS_HIGH_SURROGATE(t[n - 1])) t[--n] = 0;
+    while (n && (t[n - 1] == L' ' || t[n - 1] == L'\t')) t[--n] = 0;
+    size_t lead = 0;
+    while (t[lead] == L' ' || t[lead] == L'\t') lead++;
+    if (lead) memmove(t, t + lead, (n - lead + 1) * sizeof *t);
+    BOOL visible = FALSE;
+    for (size_t i = 0; t[i] && !visible; i++) visible = !InvisibleChar(t[i]);
+    if (!visible) t[0] = 0;
+}
+
 void Settings_Defaults(Settings *s)
 {
     s->onColor   = DEFAULT_ON_COLOR;
@@ -135,6 +171,8 @@ void Settings_Defaults(Settings *s)
     s->taskButton  = FALSE;
     s->bandOn      = BANDON_MAIN;
     s->bandMonitor[0] = s->bandMonitorName[0] = 0;
+    s->textLabels  = TRUE;
+    s->indicatorStyle = INDICATOR_DOT;
     s->updateCheck = !STORE_EDITION;
     StringCchCopyW(s->lang, ARRAYSIZE(s->lang), L"auto");
     for (int i = 0; i < LOCK_COUNT; i++) {
@@ -145,6 +183,7 @@ void Settings_Defaults(Settings *s)
         s->lock[i].color   = CLR_INVALID;
         StringCchCopyW(s->lock[i].on,  LABEL_MAX, LOCKS[i].defOn);
         StringCchCopyW(s->lock[i].off, LABEL_MAX, LOCKS[i].defOff);
+        s->lock[i].label[0] = 0;
     }
 }
 
@@ -155,7 +194,10 @@ void Settings_Sanitize(Settings *s)
         if (!s->lock[i].off[0]) StringCchCopyW(s->lock[i].off, LABEL_MAX, LOCKS[i].defOff);
         if (!LOCKS[i].canKeep || s->lock[i].keep < 0 || s->lock[i].keep >= KEEP_COUNT)
             s->lock[i].keep = KEEP_ANY;
+        TidyTextLabel(s->lock[i].label);
     }
+    if (s->indicatorStyle < 0 || s->indicatorStyle >= INDICATOR_COUNT)
+        s->indicatorStyle = INDICATOR_DOT;
 }
 
 void Settings_Load(Settings *s)
@@ -183,6 +225,9 @@ void Settings_Load(Settings *s)
     GetPrivateProfileStringW(L"General", L"TaskbarBandMonitor", L"", s->bandMonitor, MON_PATH_MAX, ini);
     GetPrivateProfileStringW(L"General", L"TaskbarBandMonitorName", L"", s->bandMonitorName, MON_NAME_MAX, ini);
     if (s->bandOn == BANDON_MONITOR && !s->bandMonitor[0] && !s->bandMonitorName[0]) s->bandOn = BANDON_MAIN;
+    s->textLabels  = GetPrivateProfileIntW(L"General", L"TextLabels", s->textLabels, ini) != 0;
+    GetPrivateProfileStringW(L"General", L"IndicatorStyle", L"", name, 16, ini);
+    s->indicatorStyle = LookupName(name, INDICATOR_NAMES, INDICATOR_COUNT, s->indicatorStyle);
     s->updateCheck = GetPrivateProfileIntW(L"General", L"CheckForUpdates", s->updateCheck, ini) != 0;
     if (STORE_EDITION) {
         s->taskbarBand = s->updateCheck = FALSE;
@@ -199,6 +244,7 @@ void Settings_Load(Settings *s)
         c->keep    = LookupName(name, KEEP_NAMES, KEEP_COUNT, KEEP_ANY);
         GetPrivateProfileStringW(LOCKS[i].key, L"OnLabel",  LOCKS[i].defOn,  c->on,  LABEL_MAX, ini);
         GetPrivateProfileStringW(LOCKS[i].key, L"OffLabel", LOCKS[i].defOff, c->off, LABEL_MAX, ini);
+        GetPrivateProfileStringW(LOCKS[i].key, L"Label", L"", c->label, TEXT_LABEL_MAX, ini);
     }
     Settings_Sanitize(s);
 }
@@ -246,6 +292,9 @@ static BOOL WriteSettings(const wchar_t *ini, const Settings *s)
     ok &= WriteKey(ini, general, L"TaskbarBandOn", s->bandOn >= 0 && s->bandOn < BANDON_COUNT ? BANDON_NAMES[s->bandOn] : L"Main");
     ok &= WriteKey(ini, general, L"TaskbarBandMonitor", mon ? s->bandMonitor : NULL);
     ok &= WriteKey(ini, general, L"TaskbarBandMonitorName", mon ? s->bandMonitorName : NULL);
+    ok &= WriteKey(ini, general, L"TextLabels", s->textLabels ? L"1" : L"0");
+    ok &= WriteKey(ini, general, L"IndicatorStyle", s->indicatorStyle >= 0 && s->indicatorStyle < INDICATOR_COUNT
+                                                    ? INDICATOR_NAMES[s->indicatorStyle] : INDICATOR_NAMES[INDICATOR_DOT]);
     ok &= WriteKey(ini, general, L"CheckForUpdates", s->updateCheck ? L"1" : L"0");
     ok &= WriteKey(ini, general, L"Language", s->lang);
     /* Remove keys from pre-release builds. */
@@ -262,6 +311,8 @@ static BOOL WriteSettings(const wchar_t *ini, const Settings *s)
         ok &= WriteColor(ini, key, L"OnColor", c->color);
         ok &= WriteKey(ini, key, L"OnLabel", c->on);
         ok &= WriteKey(ini, key, L"OffLabel", c->off);
+        /* Only what the user typed, so the default follows the language. */
+        ok &= WriteKey(ini, key, L"Label", c->label[0] ? c->label : NULL);
     }
     return ok;
 }

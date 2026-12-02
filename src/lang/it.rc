@@ -119,4 +119,8 @@ BEGIN
     375 "Prova voce"
     376 "Impostazioni vocali di Windows"
     377 "Impostazioni audio di Windows"
+    384 "Barra delle applicazioni e Dock"
+    385 "Barra delle applicazioni ed etichette"
+    386 "Popup e suono"
+    387 "Generale"
 END

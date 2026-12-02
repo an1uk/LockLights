@@ -62,15 +62,28 @@ hardware-only and invisible to Windows).
   luminance. It is re-checked on `WM_SETTINGCHANGE`, `WM_SYSCOLORCHANGE`
   and `WM_DWMCOLORIZATIONCOLORCHANGED`, and the icons are rebuilt only
   when the colour, the high-contrast state or the icon size changed. The
-  Settings window itself stays light: Win32 dialogs have no supported
-  dark mode.
+  Settings and About windows follow the app theme separately (see
+  **Dialog theming**).
 - **High contrast** overrides the chosen looks: "on" is a flat square in
   the theme's highlight colours, and "off" is an outline in its text
   colour.
-- **Click to toggle** sends the lock's key with `SendInput`. Num Lock and
-  Insert are flagged as extended keys, and a 300 ms debounce stops a
-  double click, or Enter on a focused tray icon (which Windows reports
-  twice), from toggling straight back.
+- **Clicks** on the tray icons and the taskbar band: a double click opens
+  Settings, and a single click toggles the lock under it only when click
+  to toggle is on and the lock isn't held by Keep (the menu follows the
+  same rule). Anything else does nothing, so a stray click never opens a
+  window. A single click waits `GetDoubleClickTime()` (`TIMER_CLICK`)
+  before acting, and a second click in that time cancels it. With
+  `NOTIFYICON_VERSION_4` a tray double click arrives as two `NIN_SELECT`s
+  (one per button-up) and a `WM_LBUTTONDBLCLK`; whichever reveals the
+  double first opens Settings and the other is skipped once. The band's
+  class has `CS_DBLCLKS` and drops the button-up that ends a double
+  click. Enter or Space on a focused tray icon (`NIN_KEYSELECT`) is
+  deliberate, so it acts at once: it toggles, or opens the menu on a
+  combined icon, or opens Settings when there's nothing to toggle.
+- **Toggling** sends the lock's key with `SendInput`. Num Lock and
+  Insert are flagged as extended keys, and a 300 ms debounce stops Enter
+  on a focused tray icon (which Windows reports twice) from toggling
+  straight back.
 - **Keep on/off** (Caps, Num and Scroll Lock only) checks the state on
   every refresh, which already follows each lock key press, focus change,
   unlock and resume, so it costs nothing while idle. A lock found in the
@@ -92,7 +105,10 @@ hardware-only and invisible to Windows).
   using `Shell_NotifyIconGetRect`.
 - **Pop-up** (`osd.c`) is a layered, click-through, never-activated window
   created on demand and destroyed after fading, so it costs nothing while
-  hidden. `SHQueryUserNotificationState` skips it during full-screen
+  hidden. It shows the band's format, large: the indicator (`Icon_CreateDot`
+  or the tray icon) and the lock's text label in bold, coloured like the
+  band's (always the label, even with labels off on the taskbar). Its
+  window text stays the full sentence ("Caps Lock On") for screen readers. `SHQueryUserNotificationState` skips it during full-screen
   games and presentations.
 - **Fallback**: if Raw Input cannot be registered, a 1 s timer re-reads the
   states. This is the only polling, and it only exists in that case.
@@ -152,11 +168,56 @@ hardware-only and invisible to Windows).
   Menus use `TPM_LAYOUTRTL` and open from the anchor's right edge.
   Switching direction in Settings reopens the window, since mirroring is
   fixed when a window is created.
-- **Settings layout**: two columns: what to show and how it looks on the
-  left, behaviour and the preview on the right, separated by a 1 px
-  theme-coloured divider. Behaviour checkboxes are `BS_MULTILINE` so long
-  translations wrap instead of clipping, and the dark-mode checkbox drawing
-  wraps them too. The strings add about 80 KB to the
+- **Settings layout**: a list of pages down the left, like Windows 11
+  Settings, and one page at a time on the right, separated by a 1 px
+  theme-coloured divider. The pages are **Indicators** (the per-lock grid
+  and the Windows tray-icon setting), **Appearance** (colours, styles,
+  one combined icon and the preview), **Taskbar and Dock** (the band,
+  the indicator style, text labels and the label boxes; "Taskbar and
+  labels" in the Store build, with its taskbar button instead of the
+  band), **Pop-up and sound** (pop-up, speech and Windows' Toggle Keys
+  sound) and **General** (click-to-toggle with a "Double-click an
+  indicator to open Settings." hint, start-up, updates, language and the
+  current state). The bottom bar is on every page.
+  - One dialog template holds every page, and every control stays a
+    direct child of the dialog, so all `GetDlgItem` lookups, colour and
+    custom-draw messages and the window tests work unchanged. `dialog.c`
+    lists each page's control ids (`PAGES`) and `ShowPage` shows one
+    page's controls and hides the rest in a single `DeferWindowPos` pass
+    (never `WM_SETREDRAW`, which would make a quiet Store window visible).
+    Hidden and enabled are independent: enable logic and Load/Read/Apply
+    work on hidden controls. In test builds, a self-check sets a window
+    property only when every control is on exactly one page.
+  - The page list is an owner-drawn `LISTBOX` with `LBS_HASSTRINGS`, so
+    screen readers read its items ("Settings pages", "Appearance, 2 of
+    5") and type-ahead works. The selected page gets a soft fill, an
+    accent marker at its leading edge and semibold text, so selection
+    never relies on colour alone; high contrast uses the system highlight.
+    `WM_CTLCOLORLISTBOX` gives the list the window background (combo
+    drop-downs keep the edit colours). Item height follows the
+    text-scaled dialog font.
+  - Keyboard: Up/Down (and type-ahead) in the list change page, Tab goes
+    from the list into the page, then the bottom bar, then back to the
+    list. Ctrl+Tab / Ctrl+Shift+Tab (or Ctrl+PgDn / Ctrl+PgUp) step
+    through the pages, caught before `IsDialogMessage`, which would treat
+    Ctrl+Tab as Tab, and left alone while a drop-down list is open.
+    Mnemonics are matched in `Dialog_HandleMessage` against the page on
+    show only: the dialog manager also matches hidden controls, so
+    "&Presets" would answer Alt+P on the Pop-up page.
+  - The current page is kept for the life of the process: it survives the
+    window being rebuilt for a reading-direction change, a language change
+    and the Store window being minimised. A new process starts on the
+    first page. Page titles are translated and contain no `&`.
+  - The Taskbar page's label boxes are always enabled, even with text
+    labels off, because the pop-up always shows the labels. An empty box
+    shows the standard label as greyed cue text and means "use the
+    default". The Store build has no text-labels switch: it has no band,
+    and the Dock add-on comes only with the GitHub installer.
+  - Checkboxes are `BS_MULTILINE` so long translations wrap instead of
+    clipping, and the dark-mode checkbox drawing wraps them too. The
+    window is 460 x 226 dialog units, about half the area of the old
+    two-column layout, so large text needs scroll bars far less often;
+    changing page scrolls back to the top. The strings add about 80 KB to the
   exe but no memory, since only the chosen language's pages are read.
   Changing the language takes effect immediately, including in the open
   Settings window.
@@ -195,8 +256,23 @@ hardware-only and invisible to Windows).
 - **Single instance** via a named mutex. A second launch opens Settings in
   the running instance.
 - **Taskbar band** (`band.c`, experimental, off by default): indicators
-  with words drawn on the taskbar beside the notification area, on the
-  main taskbar, all taskbars, or one chosen screen's.
+  with optional bold text labels ("CAPS") drawn on the taskbar beside the
+  notification area, on the main taskbar, all taskbars, or one chosen
+  screen's.
+  - Indicator style (`IndicatorStyle`): `Dot`, a plain round light
+    (`Icon_PaintDot`: filled in the lock's colour when on, lifted or
+    darkened only as far as a 3:1 contrast with the taskbar like the
+    labels below, so a lit dot never fades into an accent-coloured
+    taskbar; a grey ring with
+    a faint fill when off, so the states differ in shape too), or `Icon`,
+    the tray icon (`Icon_PaintIndicator`).
+  - Labels (`TextLabels`, per lock `Label`, at most 8 characters, empty
+    or nothing visible (only spaces or zero-width marks) = strings 378-382) are coloured per lock: the lock's colour when on,
+    lifted or darkened only as far as a 3:1 contrast with the taskbar
+    (`Icon_LegibleColor`), a grey suited to the taskbar when off
+    (`Icon_DimColor`), and `COLOR_HIGHLIGHT`/`COLOR_GRAYTEXT` in high
+    contrast. The window text keeps the full state ("Caps On") for screen
+    readers.
   - Windows 11 dropped toolbars/deskbands, so each band is a layered
     (`UpdateLayeredWindow`, per-pixel alpha) child window of one of
     Explorer's taskbar windows (`Shell_TrayWnd`, `Shell_SecondaryTrayWnd`).
@@ -227,15 +303,16 @@ hardware-only and invisible to Windows).
     connected or has no taskbar, the band falls back to the main taskbar
     and Settings shows the choice as "(not connected)" so it isn't lost.
     Laptop panels, which often have no name, show as "Built-in display".
-  - The image is composed by hand: each indicator via the icon renderer
-    (`Icon_PaintIndicator`), text drawn white-on-black and used as
-    coverage (the second line in grey, so dimmer), a soft rounded hover
-    highlight under the pointer, then premultiplied. Alpha is at least 1
+  - The image is composed by hand: each indicator via the icon renderer,
+    text drawn white-on-black and used as coverage, coloured per label
+    (a colour per column across the lock's whole slot, since labels never
+    share one, so glyph overhang never composes as black), a soft rounded
+    hover highlight under the pointer, then premultiplied. Alpha is at least 1
     everywhere so clicks between letters land on it.
-  - Sizes come from each taskbar's DPI and height: two lines from 40 units
-    tall (`LOCKLIGHTS_BAND_TWO_LINE_DIP`), else one line, else icons only,
-    else hidden. Text widths use the wider of On/Off so nothing moves on a
-    toggle.
+  - Sizes come from each taskbar's DPI, height and the Windows text size:
+    one row of labels, else indicators only, else hidden. A label is the
+    same text on and off (only its colour changes), so nothing moves on a
+    toggle. The capitals, not the font's line box, are centred on the light.
   - It re-places itself on Explorer's own window events (location, show,
     hide, destroy; coalesced by a 60 ms timer), on lock and setting
     changes, display changes, and after Explorer restarts (TaskbarCreated).
@@ -250,8 +327,9 @@ hardware-only and invisible to Windows).
   Command Palette extension (C#, from Microsoft's extension template,
   Native AOT in releases) that provides one Dock band via
   `ICommandProvider3.GetDockBands()`: a `WrappedDockItem` holding a
-  `ListItem` per shown lock (title the lock's name, subtitle On/Off, icon a
-  dot in the lock's colour, drawn as a small hand-written PNG).
+  `ListItem` per shown lock (title the lock's text label, subtitle the
+  full state, icon a dot in the lock's colour, drawn as a small
+  hand-written PNG).
   - LockLights itself has no setting for it and pays nothing when it's
     absent: the add-on creates the named event `Local\LockLights.Changed`
     and sleeps on it; LockLights opens and sets it (`OpenEventW`, which
@@ -260,16 +338,23 @@ hardware-only and invisible to Windows).
     (`GetKeyState(0)` + `GetKeyboardState`) and LockLights' INI.
   - Clicking a band button posts the registered message
     `LockLights.Toggle` (wParam = lock index) to LockLights' window, so
-    toggling and "Keep on/off" stay in one place.
+    toggling and "Keep on/off" stay in one place. Like a click, it does
+    nothing to a lock that Keep holds.
   - Text is in LockLights' language, read from LockLights.exe's own string
     tables (LoadLibraryEx as data only, then FindResourceEx on
     RT_STRING), so translations live in one place (src/lang). LockLights
     publishes the resource language it uses as the window property
     LockLights.Lang, so "Automatic" resolves identically; missing strings
     fall back to English. IDs 350-352 exist only for the add-on.
-  - Each button's title carries the state ("Caps Off", LockLights' "%s %s"
-    pattern, string 203): the compact Dock hides subtitles, so On/Off as a
-    subtitle never showed.
+  - Each button's title is the lock's text label: `[<Lock>] Label` from the
+    INI, cut and tidied exactly as LockLights does, else strings 378-382
+    ("CAPS"); with `TextLabels=0` (read with `GetPrivateProfileInt`, as
+    LockLights reads it) it is empty
+    (a `ListItem` subclass keeps it empty; the toolkit would otherwise
+    show the command's name), so only the dot shows. The dot carries the
+    state; the subtitle has the full state ("Caps Off") for screen
+    readers, though the compact Dock hides it. The Dock always uses dots,
+    whatever `IndicatorStyle` says.
   - `dock/build.ps1` assembles the package layout in `build/dock/<arch>`
     (exe, assets, `AppxManifest.xml`) without the MSIX tooling or a
     Windows SDK install: cswinrt reads Windows metadata from the

@@ -110,4 +110,8 @@ BEGIN
     375 "Prøv stemmen"
     376 "Taleindstillinger i Windows"
     377 "Lydindstillinger i Windows"
+    384 "Proceslinje og Dock"
+    385 "Proceslinje og etiketter"
+    386 "Pop op og lyd"
+    387 "Generelt"
 END

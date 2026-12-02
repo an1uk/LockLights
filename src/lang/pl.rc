@@ -111,4 +111,8 @@ BEGIN
     375 "Testuj głos"
     376 "Ustawienia mowy systemu Windows"
     377 "Ustawienia dźwięku systemu Windows"
+    384 "Pasek zadań i Dock"
+    385 "Pasek zadań i etykiety"
+    386 "Okienko i dźwięk"
+    387 "Ogólne"
 END

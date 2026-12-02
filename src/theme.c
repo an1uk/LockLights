@@ -59,6 +59,13 @@ static COLORREF LinkColor(void)
     return Theme_IsDark() ? DARK_LINK : LIGHT_LINK;
 }
 
+COLORREF Theme_AccentColor(void) { return LinkColor(); }
+
+HBRUSH Theme_BackgroundBrush(void)
+{
+    return Theme_IsDark() ? Brush(&g_bgBrush, DARK_BG) : GetSysColorBrush(COLOR_BTNFACE);
+}
+
 void Theme_UpdateMenus(void)
 {
     /* uxtheme ordinal 135 is SetPreferredAppMode on Windows 10 1903 and
