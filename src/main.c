@@ -222,7 +222,12 @@ BOOL App_HighContrast(void)
 COLORREF App_TaskbarColor(void)
 {
     if (App_HighContrast()) return GetSysColor(COLOR_WINDOW);
-
+#ifdef LOCKLIGHTS_FORCE_TASKBAR_DARK
+    /* Test builds only (never defined by a release build): force the dark (1)
+     * or light (0) taskbar without changing Windows, so the README's pop-up
+     * screenshots of both themes can be regenerated. */
+    return LOCKLIGHTS_FORCE_TASKBAR_DARK ? RGB(0x20, 0x20, 0x20) : RGB(0xEE, 0xEE, 0xEE);
+#else
     const wchar_t *pers = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
     /* SystemUsesLightTheme is the taskbar/Start theme (AppsUseLightTheme is
      * for apps). Absent means Windows' default: a dark taskbar. */
@@ -235,6 +240,7 @@ COLORREF App_TaskbarColor(void)
         if (abgr) return abgr & 0x00FFFFFF;
     }
     return light ? RGB(0xEE, 0xEE, 0xEE) : RGB(0x20, 0x20, 0x20);
+#endif
 }
 
 BOOL App_TaskbarIsDark(void)
