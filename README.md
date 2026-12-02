@@ -15,7 +15,9 @@
 lock key: lit when on, unlit when off. Made for keyboards and laptops
 without lock lights.
 
-![Every icon look on dark and light taskbars](docs/images/looks.png)
+![LockLights indicators beside the notification area on dark and light Windows taskbars, in three styles: round dots with CAPS, NUM and SCRL labels (the default), tray-style icons with labels, and lights only. Caps Lock is off and grey; Num Lock is on in green and Scroll Lock is on in amber.](docs/images/taskbar.png)
+
+*The optional [indicators on the taskbar](#indicators-on-the-taskbar). The tray icon looks are shown under [Features](#features).*
 
 ## Features
 
@@ -33,6 +35,9 @@ without lock lights.
 - **Keep a lock on or off.** LockLights asks Windows to restore your choice when the lock changes. Settings shows the observed state and any outstanding request.
 - **Hide when off** per lock, or **combine all locks into one icon**
 - **Optional pop-up.** It shows the lock's indicator and bold label (**CAPS**), coloured by its state. Choose a position on the screen containing the pointer or the active window. **Test pop-up** previews the current choices without toggling a key or taking focus.
+
+  <img src="docs/images/popup-dark.png" alt="The change pop-up in dark mode: a green light and the bold green label CAPS on a dark rounded panel, shown when Caps Lock turns on"> <img src="docs/images/popup-light.png" alt="The same change pop-up in light mode: a green light and the bold green label CAPS on a light rounded panel">
+
 - **Spoken changes.** Under **Speak changes to these locks**, select keys and press **Apply** or **OK**. **Test voice** reads a current lock state immediately. Speech is off by default and uses a Windows text-to-speech voice and your sound output. Narrator and Toggle Keys can both stay off. If speech is unavailable, Settings links to the relevant Windows settings.
 - **Follows Windows**: light/dark mode, accent-coloured taskbar,
   high-contrast themes and display scaling
@@ -44,6 +49,8 @@ without lock lights.
 - **Low resource use.** A single native executable runs in Windows efficiency
   mode on x64 and ARM64. It listens for key changes and releases unused
   working-set pages after startup.
+
+![The Caps Lock tray icon in every look on dark and light taskbars: Flat, Lit and Glow when on; Flat, Unlit, Outline and Struck through when off](docs/images/looks.png)
 
 ## Install
 
@@ -91,6 +98,8 @@ grey while it is off.
   When a taskbar is crowded or Explorer is still starting, the tray shows lock states.
 - This feature is off by default. Changes to Explorer can affect where it works.
 
+![Screenshot of the indicators on a light Windows taskbar: grey dots and grey labels for CAPS and SCRL, which are off, and an amber dot and amber label for NUM, which is on](docs/images/taskbar-band.png)
+
 The Store edition offers **Show lock states on a taskbar button**. Turn it
 on to keep Settings among your running apps. Its title shows the selected
 states. Windows controls whether taskbar labels are visible and how much
@@ -107,6 +116,8 @@ can click to toggle, in the same language as LockLights. Tick
 **Add LockLights to the PowerToys Command Palette Dock** when installing
 (it's off by default), then add the band in Command Palette's
 **Settings > Dock**.
+
+![The LockLights band in the PowerToys Command Palette Dock: a hollow dot with the label CAPS, which is off, and a filled green dot with the label NUM, which is on](docs/images/dock.png)
 
 - Only worth it if you use the Dock: LockLights works fully without it.
 - The add-on is a separate process that Command Palette runs, using a few
@@ -127,9 +138,13 @@ left: **Indicators**, **Appearance**, **Taskbar and Dock** (text labels and
 their wording), **Pop-up and sound** and **General**. Use the arrow keys in
 the list, or Ctrl+Tab from anywhere in the window, to change page.
 **General** has **Current state**, which gives each lock’s
-actual state in words. **Keep (?)** opens help with a click or with Tab
-and Enter. **Not held** lets the key change normally. You can also open
-Windows’ Toggle Keys sound setting here. [Light Settings screenshot](docs/images/settings-light.png) · [Dark Settings screenshot](docs/images/settings-dark.png)
+actual state in words. On the **Indicators** page, **Keep (?)** opens help
+with a click or with Tab and Enter, and **Not held** lets the key change
+normally. **Pop-up and sound** links to Windows’ Toggle Keys sound setting.
+
+![LockLights Settings in light mode on the Taskbar and Dock page: the page list on the left, Show indicators on the taskbar ticked with Show on set to Main taskbar and Indicator set to Dot, and Show text labels ticked with empty boxes that show the standard labels CAPS, NUM, SCRL, INS and KANA](docs/images/settings-light.png)
+
+[Dark mode Settings screenshot (Indicators page)](docs/images/settings-dark.png)
 
 Use **Win+B** to enter the notification area and the arrow keys to find
 LockLights. Open its menu with **Shift+F10**. Each selected lock has a

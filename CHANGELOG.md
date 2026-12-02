@@ -5,7 +5,7 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.7.0
 
 - Taskbar indicators show one row of bold text labels (**CAPS**, **NUM**, **SCRL**, **INS**, **KANA**) beside a round light. A label takes the lock's colour while the lock is on and turns grey while it is off. A lit light and its label are lightened or darkened only as far as needed to stand out from the taskbar, for example an accent-coloured one. The taskbar keeps the same width when a lock changes. The On and Off words and the two-line layout are gone. Screen readers still hear each lock's full state.
 - New settings: text labels on or off, the indicator style (**Dot**, a plain light, or **Icon**, the tray-style icon) and each lock's own label (up to 8 characters; empty uses the translated default).
