@@ -40,7 +40,7 @@ internal static partial class Native
     internal static unsafe partial bool QueryFullProcessImageName(IntPtr process, uint flags, char* name, ref uint size);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetPrivateProfileStringW", StringMarshalling = StringMarshalling.Utf16)]
-    internal static unsafe partial uint GetPrivateProfileString(string section, string key, string def, char* buffer, uint size, string file);
+    internal static partial uint GetPrivateProfileString(string section, string key, string def, Span<char> buffer, uint size, string file);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetPrivateProfileIntW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial uint GetPrivateProfileInt(string section, string key, int def, string file);
@@ -108,11 +108,12 @@ internal static partial class Native
 
     /// <summary>Reads at most size - 1 characters, as LockLights does
     /// with a buffer of that size.</summary>
-    internal static unsafe string IniString(string file, string section, string key, string def, int size)
+    internal static string IniString(string file, string section, string key, string def, int size)
     {
-        char* buf = stackalloc char[size];
+        // Safe code: a stack buffer as a span, pinned by the generated stub.
+        Span<char> buf = stackalloc char[size];
         uint n = GetPrivateProfileString(section, key, def, buf, (uint)size, file);
-        return new string(buf, 0, (int)n);
+        return new string(buf[..(int)Math.Min(n, (uint)size)]);
     }
 
     /// <summary>An integer setting, read exactly as LockLights reads it.</summary>
