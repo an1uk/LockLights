@@ -5,7 +5,7 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.8.0
 
 - Pop-ups stack. When several locks change in quick succession, each gets its own pop-up instead of the newest hiding the others. The newest always appears in the chosen position and earlier ones move aside (upwards, or downwards for the top position). A lock that changes again updates its own pop-up, so there is never more than one per lock. Each pop-up stays for the usual time, then fades out, and the others close the gap. Oldest pop-ups close if the stack would no longer fit on the screen.
 - Pop-ups slide and fade subtly. With Windows' "Animation effects" off, or high contrast on, they appear, move and disappear instantly. The setting is read each time, so changing it needs no restart.
