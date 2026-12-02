@@ -231,7 +231,7 @@ static void Kick(Slot *s)
 static int Ordered(Slot *out[LOCK_COUNT])
 {
     int n = 0;
-    for (int i = 0; i < LOCK_COUNT; i++)
+    for (int i = 0; i < LOCK_COUNT && n < LOCK_COUNT; i++)
         if (g_slot[i].hwnd) out[n++] = &g_slot[i];
     for (int i = 1; i < n; i++)
         for (int j = i; j > 0 && out[j]->age > out[j - 1]->age; j--) {
@@ -247,7 +247,7 @@ static void Layout(BOOL animate)
 {
     Slot *order[LOCK_COUNT];
     int n = Ordered(order);
-    if (!n) return;
+    if (n <= 0 || n > LOCK_COUNT) return;   /* at most one pop-up per lock */
     const RECT *wa = &g_anchor.work;
     BOOL up = StacksUp();
     int gap = MulDiv(GAP_DIP, (int)g_anchor.dpi, 96);
@@ -504,7 +504,10 @@ void Osd_Show(int lock, BOOL on, const Settings *settings, BOOL preview)
     /* A pop-up moving to another screen starts afresh there. */
     if (s && s->monitor != monitor) { DestroyWindow(s->hwnd); s = NULL; }
     BOOL fresh = s == NULL;
-    if (fresh && (s = NewSlot(monitor, &work)) == NULL) return;
+    if (fresh) {
+        s = NewSlot(monitor, &work);
+        if (!s) return;
+    }
     if (!fresh) {
         /* Display scaling may have changed while it was up. */
         UINT dpi = GetDpiForWindow(s->hwnd);
