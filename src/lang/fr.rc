@@ -118,4 +118,8 @@ BEGIN
     375 "Tester la voix"
     376 "Paramètres de voix de Windows"
     377 "Paramètres audio de Windows"
+    384 "Barre des tâches et Dock"
+    385 "Barre des tâches et étiquettes"
+    386 "Notification et son"
+    387 "Général"
 END

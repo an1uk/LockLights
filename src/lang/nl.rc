@@ -111,4 +111,8 @@ BEGIN
     375 "Stem testen"
     376 "Spraakinstellingen van Windows"
     377 "Geluidsinstellingen van Windows"
+    384 "Taakbalk en Dock"
+    385 "Taakbalk en labels"
+    386 "Pop-up en geluid"
+    387 "Algemeen"
 END

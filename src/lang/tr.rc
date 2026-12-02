@@ -112,4 +112,8 @@ BEGIN
     375 "Sesi dene"
     376 "Windows konuşma ayarları"
     377 "Windows ses ayarları"
+    384 "Görev çubuğu ve Dock"
+    385 "Görev çubuğu ve etiketler"
+    386 "Açılır pencere ve ses"
+    387 "Genel"
 END

@@ -34,7 +34,7 @@
 #define IDC_COMBINE     1049
 #define IDC_TOGGLEKEYS  1060
 #define IDC_UPDATES     1061
-#define IDC_HDR_BASE    1070   /* + 0..3: section headings (bold) */
+#define IDC_HDR_BASE    1070   /* + 0..5: page and section headings (bold); +4 Taskbar page, +5 Pop-up and sound */
 
 /* Labels (given ids so their text can be translated). */
 #define IDC_LBL_SHOW     1090
@@ -71,6 +71,24 @@
 #define IDC_TEST_VOICE    1144
 #define IDC_SPEECH_SETTINGS 1145
 #define IDC_SPEAK_BASE    1150   /* + lock index */
+/* Settings navigation and the Taskbar page's text-label controls. */
+#define IDC_TLABEL_BASE     1015   /* + lock index: text label edit (band, pop-up, Dock); 1015-1019 */
+#define IDC_LBL_TLABEL_BASE 1025   /* + lock index: short lock name above it; 1025-1029 */
+#define IDC_NAV             1034   /* Settings page list */
+#define IDC_TEXTLABELS      1035   /* GitHub build only */
+#define IDC_INDSTYLE        1036
+#define IDC_LBL_INDSTYLE    1037
+#define IDC_TLABEL_HINT     1038
+#define IDC_CLICK_HINT      1039   /* "Double-click an indicator to open Settings." */
+
+/* Settings pages, in nav order. The same in both editions so the window
+ * tests (built without LOCKLIGHTS_STORE) can use them. */
+#define SETPAGE_INDICATORS 0
+#define SETPAGE_APPEARANCE 1
+#define SETPAGE_TASKBAR    2
+#define SETPAGE_POPUP      3
+#define SETPAGE_GENERAL    4
+#define SETPAGE_COUNT      5
 
 /* About window. */
 #define IDC_ABOUT_ICON    1080
@@ -211,3 +229,19 @@
 #define IDS_TEST_VOICE      375
 #define IDS_SPEECH_SETTINGS 376
 #define IDS_SOUND_SETTINGS  377
+#define IDS_TEXT_LABEL_BASE 378   /* + lock index: default text labels ("CAPS") for the taskbar, pop-up and Dock; 378-382 */
+#define IDS_BAND_ACTIVE_LIGHTS 383 /* status when the band shows lights without text labels */
+/* Settings pages (titles contain no '&': they are not mnemonics). */
+#define IDS_PAGE_TASKBAR       384   /* "Taskbar and Dock" (GitHub) */
+#define IDS_PAGE_TASKBAR_STORE 385   /* "Taskbar and labels" (Store) */
+#define IDS_PAGE_POPUP         386
+#define IDS_PAGE_GENERAL       387
+#define IDS_NAV_NAME           388   /* accessible name of the page list */
+#define IDS_CHK_TEXTLABELS     389
+#define IDS_LBL_INDSTYLE       390
+#define IDS_INDSTYLE_BASE      391   /* + INDICATOR_*: "Dot", "Icon" (keep consecutive) */
+#define IDS_COL_TLABEL         393   /* "Text label": accessible name suffix */
+#define IDS_TLABEL_HINT        394
+#define IDS_TLABEL_HINT_STORE  395
+#define IDS_CLICK_HINT         396
+#define IDS_TLABEL_DEFAULT     397   /* "Default: %s": label edit description */

@@ -18,10 +18,11 @@ internal static class Strings
     internal const uint NotRunning = 350;
     internal const uint Start = 351;
     internal const uint Toggle = 352;
+    internal const uint TextLabelBase = 378; // + lock index: "CAPS", "NUM"...
 
     private const ushort English = 0x0409;
     private const string LangProp = "LockLights.Lang";
-    private static readonly uint[] Needed = [105, 106, 107, 108, 109, On, Off, NameState, NotRunning, Start, Toggle];
+    private static readonly uint[] Needed = [105, 106, 107, 108, 109, On, Off, NameState, NotRunning, Start, Toggle, 378, 379, 380, 381, 382];
 
     private static readonly Dictionary<uint, string> Loaded = [];
     private static string _exe = string.Empty;

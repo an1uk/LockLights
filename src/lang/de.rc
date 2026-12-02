@@ -118,4 +118,8 @@ BEGIN
     375 "Stimme testen"
     376 "Windows-Spracheinstellungen für die Sprachausgabe"
     377 "Windows-Soundeinstellungen"
+    384 "Taskleiste und Dock"
+    385 "Taskleiste und Beschriftungen"
+    386 "Einblendung und Ton"
+    387 "Allgemein"
 END

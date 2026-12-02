@@ -111,4 +111,8 @@ BEGIN
     375 "Test stemmen"
     376 "Taleinnstillinger i Windows"
     377 "Lydinnstillinger i Windows"
+    384 "Oppgavelinje og Dock"
+    385 "Oppgavelinje og etiketter"
+    386 "Hurtigvindu og lyd"
+    387 "Generelt"
 END

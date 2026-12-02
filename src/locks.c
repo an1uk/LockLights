@@ -49,8 +49,9 @@ void Locks_Read(BOOL out[LOCK_COUNT])
 
 void Locks_Toggle(int i)
 {
-    /* Clicks can arrive twice in quick succession (a double click, or
-     * Enter on a focused tray icon), which would toggle straight back. */
+    /* Requests can arrive twice in quick succession (Enter on a focused
+     * tray icon, or a double click on the Dock's button), which would
+     * toggle straight back. */
     static DWORD last[LOCK_COUNT];
     DWORD now = GetTickCount();
     if (last[i] && now - last[i] < 300) return;

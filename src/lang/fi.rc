@@ -111,4 +111,8 @@ BEGIN
     375 "Testaa puheääntä"
     376 "Windowsin puheasetukset"
     377 "Windowsin ääniasetukset"
+    384 "Tehtäväpalkki ja Dock"
+    385 "Tehtäväpalkki ja tekstit"
+    386 "Ponnahdusikkuna ja ääni"
+    387 "Yleiset"
 END

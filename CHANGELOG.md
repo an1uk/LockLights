@@ -5,6 +5,15 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- Taskbar indicators show one row of bold text labels (**CAPS**, **NUM**, **SCRL**, **INS**, **KANA**) beside a round light. A label takes the lock's colour while the lock is on and turns grey while it is off. A lit light and its label are lightened or darkened only as far as needed to stand out from the taskbar, for example an accent-coloured one. The taskbar keeps the same width when a lock changes. The On and Off words and the two-line layout are gone. Screen readers still hear each lock's full state.
+- New settings: text labels on or off, the indicator style (**Dot**, a plain light, or **Icon**, the tray-style icon) and each lock's own label (up to 8 characters; empty uses the translated default).
+- The pop-up uses the same format: the indicator and the lock's label, coloured by its state. Screen readers and speech still say "Caps Lock On".
+- The PowerToys Command Palette Dock shows each lock's label, or only its light when labels are off. The On or Off state moves to the item's subtitle.
+- A single click on a tray icon or a taskbar indicator no longer opens Settings. It toggles the lock when click-to-toggle is on and otherwise does nothing. Double-click to open Settings. A lock held by **Keep** is no longer toggled by a click (or from the Dock) only to be put back.
+- Settings is organised into pages listed down the left, like Windows 11 Settings: **Indicators**, **Appearance**, **Taskbar and Dock**, **Pop-up and sound** and **General**. The window is about half the size. Ctrl+Tab moves between pages, and Settings reopens on the page you last used. The **Taskbar and Dock** page holds the new text-label options, and **General** reminds you that a double-click opens Settings.
+
 ## 1.6.1
 
 - Updates remember the PowerToys Command Palette Dock choice and skip its introductory prompt. The installer still explains the add-on when you first install LockLights and select it.

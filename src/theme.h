@@ -26,3 +26,7 @@ BOOL Theme_DialogMessage(HWND dlg, UINT msg, WPARAM wp, LPARAM lp, INT_PTR *resu
 /* Colours for content we paint ourselves. */
 COLORREF Theme_Background(void);
 COLORREF Theme_Text(void);
+/* The link and accent colour (also the selected page's marker). */
+COLORREF Theme_AccentColor(void);
+/* A brush of Theme_Background(), owned by this module. */
+HBRUSH   Theme_BackgroundBrush(void);

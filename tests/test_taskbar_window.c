@@ -65,6 +65,53 @@ static BOOL WaitForSurface(HWND dialog, const wchar_t *expected)
     return FALSE;
 }
 
+static HWND SettingsWindow(void)
+{
+    HWND d = FindWindowW(L"#32770", NULL);
+    return d && IsWindowVisible(d) ? d : NULL;
+}
+
+/* Settings within `ms`, or NULL. */
+static HWND WaitForSettings(DWORD ms)
+{
+    DWORD start = GetTickCount();
+    do {
+        HWND d = SettingsWindow();
+        if (d) return d;
+        Pump(20);
+    } while (GetTickCount() - start < ms);
+    return NULL;
+}
+
+static BOOL CloseSettings(void)
+{
+    HWND d = SettingsWindow();
+    if (d) PostMessageW(d, WM_CLOSE, 0, 0);
+    for (int i = 0; i < 100 && SettingsWindow(); i++) Pump(20);
+    return !SettingsWindow();
+}
+
+/* What the shell sends for a tray icon (NOTIFYICON_VERSION_4). */
+#define TRAY_APP_ID 101 /* main.c APP_ID: the plain icon while the band shows */
+static void TrayEvent(UINT event)
+{
+    PostMessageW(controller, WM_APP + 1, MAKEWPARAM(5, 5), MAKELPARAM(event, TRAY_APP_ID));
+}
+
+/* Choose a Settings page the way a click on the page list does. */
+static void SelectPage(HWND d, int page)
+{
+    HWND nav = GetDlgItem(d, IDC_NAV);
+    SendMessageW(nav, LB_SETCURSEL, (WPARAM)page, 0);
+    SendMessageW(d, WM_COMMAND, MAKEWPARAM(IDC_NAV, LBN_SELCHANGE), (LPARAM)nav);
+}
+
+static BOOL Shown(HWND d, int id)
+{
+    HWND h = GetDlgItem(d, id);
+    return h && IsWindowVisible(h);
+}
+
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Line %d failed (Windows error %lu)\n", __LINE__, GetLastError()); goto done; } } while (0)
 
 int wmain(int argc, wchar_t **argv)
@@ -133,9 +180,68 @@ int wmain(int argc, wchar_t **argv)
         PostMessageW(controller, WM_DISPLAYCHANGE, 0, 0);
         CHECK(WaitForBand(host, TRUE));
     }
+    /* Settings pages in the GitHub build: its own Taskbar page, with the
+     * text-label switch, which leaves the label boxes usable either way
+     * (the pop-up always shows labels). */
+    {
+        CHECK(GetPropW(dialog, L"LockLights.TestPagesOk"));
+        HWND nav = GetDlgItem(dialog, IDC_NAV);
+        wchar_t page[64] = L"";
+        CHECK(SendMessageW(nav, LB_GETCOUNT, 0, 0) == SETPAGE_COUNT);
+        CHECK(SendMessageW(nav, LB_GETTEXTLEN, SETPAGE_TASKBAR, 0) < (LRESULT)ARRAYSIZE(page));
+        SendMessageW(nav, LB_GETTEXT, SETPAGE_TASKBAR, (LPARAM)page);
+        CHECK(!wcscmp(page, L"Taskbar and Dock"));
+        CHECK(!Shown(dialog, IDC_TEXTLABELS));
+        SelectPage(dialog, SETPAGE_TASKBAR);
+        CHECK(Shown(dialog, IDC_TEXTLABELS) && Shown(dialog, IDC_TASKBARBAND) && Shown(dialog, IDC_TLABEL_BASE));
+        CHECK(!Shown(dialog, IDC_SURFACE) && !Shown(dialog, IDC_KEEP_BASE));
+        UINT before = IsDlgButtonChecked(dialog, IDC_TEXTLABELS);
+        SendDlgItemMessageW(dialog, IDC_TEXTLABELS, BM_CLICK, 0, 0);
+        CHECK(IsDlgButtonChecked(dialog, IDC_TEXTLABELS) != before);
+        CHECK(IsWindowEnabled(GetDlgItem(dialog, IDC_TLABEL_BASE)));
+        SendDlgItemMessageW(dialog, IDC_TEXTLABELS, BM_CLICK, 0, 0);
+        CHECK(IsDlgButtonChecked(dialog, IDC_TEXTLABELS) == before);
+        SelectPage(dialog, SETPAGE_GENERAL);
+        CHECK(Shown(dialog, IDC_SURFACE) && Shown(dialog, IDC_UPDATES) && !Shown(dialog, IDC_TEXTLABELS));
+    }
+    /* Clicks (click-to-toggle is off): a single click does nothing, and a
+     * double click opens Settings, whichever order the tray's events take. */
+    {
+        const DWORD quiet = GetDoubleClickTime() + 300;
+        const UINT select = WM_USER; /* NIN_SELECT */
+        CHECK(CloseSettings());
+        HWND band = FindWindowExW(host, NULL, L"LockLightsBand", NULL);
+        CHECK(band);
+        LPARAM at = MAKELPARAM(2, 10);
+        PostMessageW(band, WM_LBUTTONDOWN, MK_LBUTTON, at);
+        PostMessageW(band, WM_LBUTTONUP, 0, at);
+        CHECK(!WaitForSettings(quiet));
+        PostMessageW(band, WM_LBUTTONDOWN, MK_LBUTTON, at);
+        PostMessageW(band, WM_LBUTTONUP, 0, at);
+        PostMessageW(band, WM_LBUTTONDBLCLK, MK_LBUTTON, at);
+        PostMessageW(band, WM_LBUTTONUP, 0, at);
+        CHECK(WaitForSettings(2000));
+        CHECK(CloseSettings());
+        CHECK(!WaitForSettings(quiet)); /* the button-up after it was dropped */
+
+        TrayEvent(select);
+        CHECK(!WaitForSettings(quiet));
+        TrayEvent(select);              /* the shell's DBLCLK, then select */
+        TrayEvent(WM_LBUTTONDBLCLK);
+        TrayEvent(select);
+        CHECK(WaitForSettings(2000));
+        CHECK(CloseSettings());
+        CHECK(!WaitForSettings(quiet));
+        TrayEvent(select);              /* two selects first, DBLCLK late */
+        TrayEvent(select);
+        CHECK(WaitForSettings(2000));
+        CHECK(CloseSettings());
+        TrayEvent(WM_LBUTTONDBLCLK);    /* skipped: that double was handled */
+        CHECK(!WaitForSettings(quiet));
+    }
     CHECK((UINT_PTR)GetPropW(controller, L"LockLights.FirstTrayMsPlusOne") == registered);
     CHECK(GetPrivateProfileIntW(L"General", L"TaskbarBand", 0, ini) == 1);
-    puts("Late taskbar, crowding, shell replacement and secondary taskbar reconnection passed");
+    puts("Late taskbar, crowding, shell replacement, secondary taskbar reconnection, Settings pages and clicks passed");
     result = 0;
 done:
     if (child.hProcess) {

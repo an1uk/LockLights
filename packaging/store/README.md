@@ -24,7 +24,7 @@ The Start menu entry opens Settings. After the first launch, users can enable **
 
 **Description**
 
-LockLights adds small, configurable indicators for Caps Lock, Num Lock, Scroll Lock, Insert, and Kana. Choose the keys and colours you want to see, give them short labels, or combine them into one icon. Select an indicator to open Settings or enable click-to-toggle. Optional pop-ups tell you when a lock changes. LockLights follows Windows light, dark, and high-contrast settings.
+LockLights adds small, configurable indicators for Caps Lock, Num Lock, Scroll Lock, Insert, and Kana. Choose the keys and colours you want to see, give them short labels, or combine them into one icon. Double-click an indicator to open Settings, or enable click-to-toggle. Optional pop-ups tell you when a lock changes. LockLights follows Windows light, dark, and high-contrast settings.
 
 Open LockLights from Start to configure it. Windows lets you choose which icons to show in the visible tray. You can also enable automatic launch in Windows Startup settings.
 
