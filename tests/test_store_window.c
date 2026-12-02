@@ -5,6 +5,7 @@
 #include <oleacc.h>
 #include <strsafe.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "resource.h"
 #include "speech.h"
 
@@ -97,6 +98,85 @@ static BOOL NavItemIs(HWND d, int item, const wchar_t *expected)
 static LRESULT Page(HWND d)
 {
     return SendDlgItemMessageW(d, IDC_NAV, LB_GETCURSEL, 0, 0);
+}
+
+/* The test build's hook (main.c): show lock's pop-up as a preview. */
+#define WM_APP_TEST_POPUP (WM_APP + 40)
+enum { ANIM_FOLLOW, ANIM_OFF, ANIM_ON };
+
+static void ShowPopup(int lock, BOOL on, int animations, BOOL closeFirst)
+{
+    SendMessageW(controller, WM_APP_TEST_POPUP, (WPARAM)lock,
+                 (on ? 1 : 0) | (animations << 1) | (closeFirst ? 8 : 0));
+}
+
+/* The child's visible pop-ups, and the one whose text is `sentence`. */
+static int Popups(void)
+{
+    int n = 0;
+    HWND w = NULL;
+    while ((w = FindWindowExW(NULL, w, L"LockLightsOsd", NULL)) != NULL) {
+        DWORD pid;
+        GetWindowThreadProcessId(w, &pid);
+        if (pid == child.dwProcessId && IsWindowVisible(w)) n++;
+    }
+    return n;
+}
+
+static HWND Popup(const wchar_t *sentence)
+{
+    HWND w = NULL;
+    while ((w = FindWindowExW(NULL, w, L"LockLightsOsd", NULL)) != NULL) {
+        DWORD pid;
+        wchar_t text[96] = L"";
+        GetWindowThreadProcessId(w, &pid);
+        GetWindowTextW(w, text, ARRAYSIZE(text));
+        if (pid == child.dwProcessId && IsWindowVisible(w) && !wcscmp(text, sentence)) return w;
+    }
+    return NULL;
+}
+
+static RECT PopupRect(const wchar_t *sentence)
+{
+    RECT rc = { 0, 0, 0, 0 };
+    HWND w = Popup(sentence);
+    if (w) GetWindowRect(w, &rc);
+    return rc;
+}
+
+static int Alpha(const wchar_t *sentence)
+{
+    BYTE alpha = 0;
+    DWORD flags = 0;
+    HWND w = Popup(sentence);
+    if (!w || !GetLayeredWindowAttributes(w, NULL, &alpha, &flags) || !(flags & LWA_ALPHA)) return -1;
+    return alpha;
+}
+
+/* `older` sits directly above `newer`, a small gap apart, centred alike. */
+static BOOL Above(RECT older, RECT newer)
+{
+    int gap = newer.top - older.bottom;
+    BOOL ok = gap >= 4 && gap <= 40 &&
+              abs((older.left + older.right) - (newer.left + newer.right)) <= 1;
+    if (!ok) fwprintf(stderr, L"Stack: older %ld,%ld-%ld,%ld newer %ld,%ld-%ld,%ld\n",
+                      older.left, older.top, older.right, older.bottom,
+                      newer.left, newer.top, newer.right, newer.bottom);
+    return ok;
+}
+
+static BOOL SameRect(RECT a, RECT b)
+{
+    return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
+}
+
+/* The pop-up `upper` is drawn over `lower`. */
+static BOOL OnTopOf(const wchar_t *upper, const wchar_t *lower)
+{
+    HWND below = Popup(lower);
+    for (HWND w = Popup(upper); w && below; w = GetWindow(w, GW_HWNDNEXT))
+        if (w == below) return TRUE;
+    return FALSE;
 }
 
 #define CHECK(expr) do { if (!(expr)) { fwprintf(stderr, L"Line %d failed (Windows error %lu)\n", __LINE__, GetLastError()); goto done; } } while (0)
@@ -226,6 +306,68 @@ int wmain(int argc, wchar_t **argv)
     if (!expected) expected = MonitorFromPoint(pointer, MONITOR_DEFAULTTOPRIMARY);
     CHECK(MonitorFromWindow(osd, MONITOR_DEFAULTTONEAREST) == expected);
     CHECK(!GetPrivateProfileIntW(L"General", L"PopupActiveWindow", 0, ini));
+    {
+        /* Stacked pop-ups, with animations off: every change lands in its
+         * final place at once. Bottom position: the newest at the anchor,
+         * older ones above it; one pop-up per lock. */
+        ShowPopup(0, TRUE, ANIM_OFF, TRUE);
+        CHECK(Popups() == 1 && Popup(L"Caps Lock On") && Alpha(L"Caps Lock On") >= 240);
+        RECT anchor = PopupRect(L"Caps Lock On");
+        ShowPopup(1, TRUE, ANIM_OFF, FALSE);
+        CHECK(Popups() == 2);
+        RECT caps = PopupRect(L"Caps Lock On"), num = PopupRect(L"Num Lock On");
+        CHECK(num.top == anchor.top && num.bottom == anchor.bottom && Above(caps, num));
+        CHECK(Alpha(L"Num Lock On") >= 240);
+        ShowPopup(1, FALSE, ANIM_OFF, FALSE);   /* the same lock again: updated, not added */
+        CHECK(Popups() == 2 && !Popup(L"Num Lock On") && Popup(L"Num Lock Off"));
+        CHECK(SameRect(PopupRect(L"Num Lock Off"), num) && SameRect(PopupRect(L"Caps Lock On"), caps));
+        ShowPopup(0, FALSE, ANIM_OFF, FALSE);   /* an older one changes: it becomes the newest */
+        CHECK(Popups() == 2 && Popup(L"Caps Lock Off"));
+        caps = PopupRect(L"Caps Lock Off");
+        num = PopupRect(L"Num Lock Off");
+        CHECK(caps.top == anchor.top && Above(num, caps));
+        /* Settings' Test pop-up joins the stack as Caps Lock: twice is one. */
+        SendDlgItemMessageW(d, IDC_TEST_POPUP, BM_CLICK, 0, 0);
+        SendDlgItemMessageW(d, IDC_TEST_POPUP, BM_CLICK, 0, 0);
+        CHECK(Popups() == 2 && Popup(L"Caps Lock On") && !Popup(L"Caps Lock Off"));
+
+        /* With animations on, a new pop-up fades in and the others slide
+         * up, ending where they would have gone at once. While a test
+         * forces animations, the test build runs them ten times slower
+         * (a 1.8 s slide, a 1.2 s fade in), so these checks have slack. */
+        ShowPopup(0, TRUE, ANIM_OFF, TRUE);
+        ShowPopup(1, TRUE, ANIM_OFF, FALSE);
+        ShowPopup(2, TRUE, ANIM_OFF, FALSE);
+        CHECK(Popups() == 3);
+        RECT finalCaps = PopupRect(L"Caps Lock On"), finalNum = PopupRect(L"Num Lock On");
+        RECT finalScroll = PopupRect(L"Scroll Lock On");
+        CHECK(Above(finalCaps, finalNum) && Above(finalNum, finalScroll) && finalScroll.top == anchor.top);
+        ShowPopup(0, TRUE, ANIM_OFF, TRUE);
+        ShowPopup(1, TRUE, ANIM_ON, FALSE);
+        CHECK(Popups() == 2 && Alpha(L"Num Lock On") < 240);
+        ShowPopup(2, TRUE, ANIM_ON, FALSE);
+        CHECK(Popups() == 3 && Alpha(L"Scroll Lock On") < 240);
+        CHECK(!SameRect(PopupRect(L"Caps Lock On"), finalCaps) || !SameRect(PopupRect(L"Scroll Lock On"), finalScroll));
+        CHECK(OnTopOf(L"Scroll Lock On", L"Num Lock On") && OnTopOf(L"Num Lock On", L"Caps Lock On"));
+        for (int i = 0; i < 200 && !(SameRect(PopupRect(L"Caps Lock On"), finalCaps) &&
+                                    SameRect(PopupRect(L"Num Lock On"), finalNum) &&
+                                    SameRect(PopupRect(L"Scroll Lock On"), finalScroll) &&
+                                    Alpha(L"Scroll Lock On") >= 240); i++) Sleep(25);
+        CHECK(SameRect(PopupRect(L"Caps Lock On"), finalCaps) && SameRect(PopupRect(L"Num Lock On"), finalNum));
+        CHECK(SameRect(PopupRect(L"Scroll Lock On"), finalScroll) && Alpha(L"Scroll Lock On") >= 240);
+        /* Turning animations off mid-slide finishes on the next step,
+         * well before the slide would have ended; the newest is on top. */
+        ShowPopup(0, FALSE, ANIM_ON, FALSE);
+        CHECK(Popups() == 3 && OnTopOf(L"Caps Lock Off", L"Scroll Lock On"));
+        ShowPopup(-1, FALSE, ANIM_OFF, FALSE);
+        for (int i = 0; i < 12 && !(PopupRect(L"Caps Lock Off").top == anchor.top); i++) Sleep(25);
+        RECT capsOff = PopupRect(L"Caps Lock Off");
+        CHECK(capsOff.top == anchor.top && Alpha(L"Caps Lock Off") >= 240);
+        CHECK(Above(PopupRect(L"Num Lock On"), PopupRect(L"Scroll Lock On")) &&
+              Above(PopupRect(L"Scroll Lock On"), capsOff));
+        ShowPopup(-1, FALSE, ANIM_FOLLOW, TRUE);
+        CHECK(Popups() == 0);
+    }
     SelectPage(d, SETPAGE_INDICATORS);
     CHECK((GetWindowLongPtrW(GetDlgItem(d, IDC_LBL_KEEP), GWL_STYLE) & WS_TABSTOP) != 0);
     RECT field;
@@ -338,7 +480,7 @@ int wmain(int argc, wchar_t **argv)
     d = WaitWindow(L"#32770");
     CHECK(d && (GetWindowLongPtrW(d, GWL_EXSTYLE) & WS_EX_LAYOUTRTL));
     CHECK(Page(d) == SETPAGE_INDICATORS);
-    puts("Store window, pages, popup preview, rejected Keep, coalesced speech, opt-out, accessible names, 200% text and RTL passed");
+    puts("Store window, pages, popup preview, stacked pop-ups, rejected Keep, coalesced speech, opt-out, accessible names, 200% text and RTL passed");
     result = 0;
 done:
     Stop();

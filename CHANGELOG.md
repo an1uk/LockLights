@@ -5,6 +5,11 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- Pop-ups stack. When several locks change in quick succession, each gets its own pop-up instead of the newest hiding the others. The newest always appears in the chosen position and earlier ones move aside (upwards, or downwards for the top position). A lock that changes again updates its own pop-up, so there is never more than one per lock. Each pop-up stays for the usual time, then fades out, and the others close the gap. Oldest pop-ups close if the stack would no longer fit on the screen.
+- Pop-ups slide and fade subtly. With Windows' "Animation effects" off, or high contrast on, they appear, move and disappear instantly. The setting is read each time, so changing it needs no restart.
+
 ## 1.7.0
 
 - Taskbar indicators show one row of bold text labels (**CAPS**, **NUM**, **SCRL**, **INS**, **KANA**) beside a round light. A label takes the lock's colour while the lock is on and turns grey while it is off. A lit light and its label are lightened or darkened only as far as needed to stand out from the taskbar, for example an accent-coloured one. The taskbar keeps the same width when a lock changes. The On and Off words and the two-line layout are gone. Screen readers still hear each lock's full state.

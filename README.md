@@ -34,7 +34,7 @@ without lock lights.
   opens Settings
 - **Keep a lock on or off.** LockLights asks Windows to restore your choice when the lock changes. Settings shows the observed state and any outstanding request.
 - **Hide when off** per lock, or **combine all locks into one icon**
-- **Optional pop-up.** It shows the lock's indicator and bold label (**CAPS**), coloured by its state. Choose a position on the screen containing the pointer or the active window. **Test pop-up** previews the current choices without toggling a key or taking focus.
+- **Optional pop-up.** It shows the lock's indicator and bold label (**CAPS**), coloured by its state. Choose a position on the screen containing the pointer or the active window. **Test pop-up** previews the current choices without toggling a key or taking focus. Locks changed in quick succession each get a pop-up: the newest is always in the same place and earlier ones move aside (up, or down for the top position), one per lock. They slide and fade subtly, or appear and disappear instantly when Windows' animation effects are off or high contrast is on.
 
   <img src="docs/images/popup-dark.png" alt="The change pop-up in dark mode: a green light and the bold green label CAPS on a dark rounded panel, shown when Caps Lock turns on"> <img src="docs/images/popup-light.png" alt="The same change pop-up in light mode: a green light and the bold green label CAPS on a light rounded panel">
 

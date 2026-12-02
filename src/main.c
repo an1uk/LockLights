@@ -38,6 +38,7 @@
 #include "../tests/feedback_fixture.h"
 #endif
 #define MUTEX_NAME    L"Local\\LockLights.WindowTest"
+#define WM_APP_TEST_POPUP (WM_APP + 40)
 #else
 #define WND_CLASS     L"LockLightsWnd"
 #define MUTEX_NAME    L"Local\\LockLights.SingleInstance"
@@ -702,14 +703,14 @@ static void Refresh(BOOL force)
     Locks_Read(now);
     BOOL sent = FALSE;
     BOOL any = force;
-    int  changed = -1;
+    BOOL changed[LOCK_COUNT] = { FALSE };
     for (int i = 0; i < LOCK_COUNT; i++) {
         /* Windows confirms a correction only on a subsequent state read. */
         if (Enforce(i, now[i])) sent = TRUE;
         if (now[i] != g_state[i]) {
             g_state[i] = now[i];
             any = TRUE;
-            if (g_settings.lock[i].show) changed = i;
+            changed[i] = g_settings.lock[i].show;
             if (g_settings.lock[i].speak) g_speechPending |= 1U << i;
         }
     }
@@ -720,8 +721,9 @@ static void Refresh(BOOL force)
     TrayUpdateAll();
     if (!STORE_EDITION && g_settings.taskbarBand) Band_Update(g_state);
     if (!STORE_EDITION) NotifyAddon();
-    if (changed >= 0 && g_settings.popup)
-        Osd_Show(changed, g_state[changed], &g_settings, FALSE);
+    /* One pop-up per changed lock, in table order: the last is the newest. */
+    for (int i = 0; i < LOCK_COUNT && g_settings.popup; i++)
+        if (changed[i]) Osd_Show(i, g_state[i], &g_settings, FALSE);
 }
 
 static void ScheduleRefresh(void)
@@ -1113,6 +1115,17 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_SHOWSETTINGS:
         Dialog_Show();
         return 0;
+
+#ifdef LOCKLIGHTS_WINDOW_TEST
+    /* Tests: show lock wParam's pop-up as a preview. lParam bit 0: on;
+     * bits 1-2: animations (0 follow Windows, 1 off, 2 on); bit 3: close
+     * every pop-up first. */
+    case WM_APP_TEST_POPUP:
+        if (lp & 8) Osd_Close();
+        Osd_TestAnimations((int)((lp >> 1) & 3) - 1);
+        if ((int)wp >= 0 && (int)wp < LOCK_COUNT) Osd_Show((int)wp, (lp & 1) != 0, &g_settings, TRUE);
+        return 0;
+#endif
 
     case WM_POWERBROADCAST:
         if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND)
