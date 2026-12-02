@@ -110,6 +110,28 @@ hardware-only and invisible to Windows).
   band's (always the label, even with labels off on the taskbar). Its
   window text stays the full sentence ("Caps Lock On") for screen readers. `SHQueryUserNotificationState` skips it during full-screen
   games and presentations.
+  Pop-ups stack: `osd.c` keeps one slot per lock (window, state, size,
+  current and target y, alpha, age), so locks changed in quick succession
+  each get one, and a lock that changes again updates its own pop-up.
+  `Refresh` shows one for every shown lock that changed, in table order.
+  The newest sits at the chosen position (the anchor); `Layout` places the
+  older ones beside it on the same monitor, 8 DIP apart, upwards (downwards
+  for Top), re-sizing any that came from another monitor's DPI and closing
+  the oldest that no longer fit the work area. Each has its own hold timer
+  (`SPI_GETMESSAGEDURATION`), then fades out and the rest close the gap.
+  Motion is subtle: a 180 ms ease-out slide, a 120 ms fade in with a 6 DIP
+  rise (a drop for Top), a 160 ms fade out, stepped by a 16 ms timer per
+  window only while it moves. When older pop-ups slide aside for a new
+  one, its fade-in waits 90 ms so they are mostly clear first; otherwise
+  the old pop-up, still at full opacity, seems to pass over the new one. A change of position or work area (a Test
+  pop-up with an unapplied position, a moved taskbar) puts the pop-ups
+  already up straight in their new places rather than sliding them across
+  the screen. `Layout` alone sets the stacking order, newest on top, so
+  pop-ups that cross mid-slide never swap. A reused pop-up re-reads its
+  DPI. The test build runs animations ten times slower while a test
+  forces them, so its timing checks do not depend on the runner. `AnimationsOn` re-reads `SPI_GETCLIENTAREAANIMATION` and high
+  contrast at every step; when either rules motion out, pop-ups appear,
+  move and disappear at once.
 - **Fallback**: if Raw Input cannot be registered, a 1 s timer re-reads the
   states. This is the only polling, and it only exists in that case.
 - **Shutdown**: `--exit` posts `WM_CLOSE` to the running copy and waits for
