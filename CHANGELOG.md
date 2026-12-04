@@ -9,6 +9,7 @@ provenance for each version are on the
 
 - LockLights keeps a short log, `LockLights.log`, beside its settings (`%APPDATA%\LockLights`, or next to the exe in portable mode). It notes when LockLights starts and why it closes: the Exit menu, the uninstaller, a close request from another program, an installer or update, signing out or shutting down, or a crash with its error code and location. It also notes when Explorer re-creates the taskbar. The log holds times and reasons only, never keys or typed text, stays on your PC and is kept under about 64 KB. If LockLights ever disappears, the log's last line says why.
 - `LockLights.exe --exit` now tells the running copy it is LockLights asking, so the log can tell it apart from other programs.
+- Settings are found through Windows' own record of the AppData folders rather than the `APPDATA` and `LOCALAPPDATA` environment variables, so they follow folder redirection and another program's environment can't point LockLights elsewhere.
 
 ## 1.8.0
 
