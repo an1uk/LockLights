@@ -6,6 +6,7 @@
 #include <strsafe.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "resource.h"
 #include "speech.h"
 
@@ -52,6 +53,21 @@ static void Stop(void)
     CloseHandle(child.hProcess);
     ZeroMemory(&child, sizeof child);
     controller = NULL;
+}
+
+/* Does LockLights.log (beside the INI) contain `text`? */
+static BOOL LogHas(const wchar_t *dir, const char *text)
+{
+    wchar_t path[MAX_PATH];
+    if (FAILED(StringCchPrintfW(path, ARRAYSIZE(path), L"%ls\\LockLights.log", dir))) return FALSE;
+    char log[8192] = "";
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return FALSE;
+    DWORD got = 0;
+    BOOL ok = ReadFile(f, log, sizeof log - 1, &got, NULL);
+    CloseHandle(f);
+    log[ok ? got : 0] = 0;
+    return strstr(log, text) != NULL;
 }
 
 static BOOL CheckName(HWND control, const wchar_t *expected)
@@ -474,13 +490,27 @@ int wmain(int argc, wchar_t **argv)
     CHECK(d && (GetWindowLongPtrW(d, GWL_EXSTYLE) & WS_EX_LAYOUTRTL));
     CHECK(Page(d) == SETPAGE_GENERAL && Shown(d, IDC_STATUS) && !Shown(d, IDC_KEEP_BASE));
     Stop();
+    /* A plain WM_CLOSE (as Stop sends) is logged as another program's. */
+    {
+        wchar_t dir[MAX_PATH];
+        CHECK(SUCCEEDED(StringCchPrintfW(dir, ARRAYSIZE(dir), L"%ls\\LockLightsStore", argv[2])));
+        CHECK(LogHas(dir, "  Started"));
+        CHECK(LogHas(dir, "  Closed by a close message from another program\r\n"));
+    }
     CHECK(WritePrivateProfileStringW(L"General", L"Language", L"he", ini));
     CHECK(Start(argv[1], desktopName));
     SendMessageW(controller, WM_APP + 2, 0, 0);
     d = WaitWindow(L"#32770");
     CHECK(d && (GetWindowLongPtrW(d, GWL_EXSTYLE) & WS_EX_LAYOUTRTL));
     CHECK(Page(d) == SETPAGE_INDICATORS);
-    puts("Store window, pages, popup preview, stacked pop-ups, rejected Keep, coalesced speech, opt-out, accessible names, 200% text and RTL passed");
+    /* A crash is logged with its exception code and where it happened. */
+    {
+        wchar_t dir[MAX_PATH];
+        CHECK(SUCCEEDED(StringCchPrintfW(dir, ARRAYSIZE(dir), L"%ls\\LockLightsStore", argv[2])));
+        SendMessageW(controller, WM_APP + 41, 0, 0);
+        CHECK(LogHas(dir, "  Crashed: exception 0xE0000001 at LockLights.exe+0x"));
+    }
+    puts("Store window, pages, popup preview, stacked pop-ups, rejected Keep, coalesced speech, opt-out, accessible names, 200% text, RTL and exit log passed");
     result = 0;
 done:
     Stop();

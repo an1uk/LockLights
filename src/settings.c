@@ -370,6 +370,18 @@ void Settings_SetLastUpdateCheck(LONGLONG when)
     ReleaseSRWLockExclusive(&g_iniWriteLock);
 }
 
+BOOL Settings_DataFile(const wchar_t *name, wchar_t *out, size_t cch)
+{
+    out[0] = 0;
+    const wchar_t *ini = IniPath();
+    const wchar_t *slash = ini[0] ? wcsrchr(ini, L'\\') : NULL;
+    if (!slash) return FALSE;
+    if (FAILED(StringCchCopyNW(out, cch, ini, (size_t)(slash - ini) + 1))) { out[0] = 0; return FALSE; }
+    if (g_iniDir[0]) CreateDirectoryW(g_iniDir, NULL);
+    if (FAILED(StringCchCatW(out, cch, name))) { out[0] = 0; return FALSE; }
+    return TRUE;
+}
+
 /* ---- Start with Windows ------------------------------------------------ */
 
 static BOOL RunCommand(wchar_t *buf, size_t cch)

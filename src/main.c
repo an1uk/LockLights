@@ -30,6 +30,7 @@
 #include "theme.h"
 #include "update.h"
 #include "band.h"
+#include "exitlog.h"
 #include "resource.h"
 
 #ifdef LOCKLIGHTS_WINDOW_TEST
@@ -39,6 +40,7 @@
 #endif
 #define MUTEX_NAME    L"Local\\LockLights.WindowTest"
 #define WM_APP_TEST_POPUP (WM_APP + 40)
+#define WM_APP_TEST_CRASH (WM_APP + 41)
 #else
 #define WND_CLASS     L"LockLightsWnd"
 #define MUTEX_NAME    L"Local\\LockLights.SingleInstance"
@@ -87,6 +89,7 @@ static int      g_retries;
 static HWINEVENTHOOK g_fgHook;
 static BOOL     g_balloonIsUpdate;      /* clicking the balloon installs */
 static UINT     g_msgToggle;            /* add-on asks: toggle lock wParam */
+static UINT     g_msgExit;              /* LockLights --exit asks us to close */
 
 /* ---- strings ----------------------------------------------------------- */
 
@@ -303,8 +306,10 @@ COLORREF App_DotColor(const Settings *s, int i, BOOL on, COLORREF bg)
 
 /* ---- icons ------------------------------------------------------------- */
 
-static void App_Exit(void)
+/* `why` goes in LockLights.log, so an unexpected close can be traced. */
+static void App_Exit(const char *why)
 {
+    ExitLog_Exit(why);
     g_exiting = TRUE;
     if (!STORE_EDITION) Band_Destroy();
     Dialog_Close();
@@ -600,7 +605,7 @@ static void UpdateResult(int code, BOOL manual)
         break;
     case UPD_READY:
         /* The installer replaces the exe and starts LockLights again. */
-        if (Update_RunInstaller()) App_Exit();
+        if (Update_RunInstaller()) App_Exit("Closed to install an update");
         else ShowBalloon(App_Str(IDS_UPDATE_DOWNLOAD_FAILED), FALSE);
         break;
     case UPD_DOWNLOAD_FAILED:
@@ -965,7 +970,7 @@ static void Command(UINT cmd)
     case IDM_ABOUT:          App_ShowAbout(NULL); break;
     case IDM_UPDATE_CHECK:   if (!STORE_EDITION) Update_Check(g_hwnd, TRUE); break;
     case IDM_UPDATE_INSTALL: if (!STORE_EDITION) TakeUpdate(); break;
-    case IDM_EXIT:           App_Exit(); break;
+    case IDM_EXIT:           App_Exit("Closed from the Exit menu"); break;
     }
 }
 
@@ -1125,6 +1130,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         Osd_TestAnimations((int)((lp >> 1) & 3) - 1);
         if ((int)wp >= 0 && (int)wp < LOCK_COUNT) Osd_Show((int)wp, (lp & 1) != 0, &g_settings, TRUE);
         return 0;
+
+    /* Tests: log a made-up crash, as the crash handler would. */
+    case WM_APP_TEST_CRASH:
+        ExitLog_TestCrash();
+        return 0;
 #endif
 
     case WM_POWERBROADCAST:
@@ -1158,11 +1168,17 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_ENDSESSION:
         /* Restart Manager (e.g. the installer updating us) asks us to go. */
-        if (wp && (lp & ENDSESSION_CLOSEAPP)) App_Exit();
+        if (wp && (lp & ENDSESSION_CLOSEAPP))
+            App_Exit("Closed by Windows Restart Manager (an installer or update)");
+        /* Otherwise Windows ends the process once we return. */
+        else if (wp)
+            ExitLog_Exit((lp & ENDSESSION_LOGOFF) ? "Windows is signing out" : "Windows is shutting down or restarting");
         return 0;
 
     case WM_CLOSE:
-        App_Exit();
+        /* LockLights' own --exit sends g_msgExit; a bare WM_CLOSE comes from
+         * another program (or an older LockLights). */
+        App_Exit("Closed by a close message from another program");
         return 0;
 
     case WM_DESTROY:
@@ -1185,9 +1201,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             return 0;
         }
+        if (msg == g_msgExit && g_msgExit) {
+            App_Exit("Closed by LockLights --exit (e.g. the uninstaller)");
+            return 0;
+        }
         if (msg == g_msgTaskbarCreated && g_msgTaskbarCreated) {
             /* Explorer may have restarted or changed DPI. Try modify first
              * so surviving registrations keep their tray placement. */
+            ExitLog_Note("Taskbar re-created (Explorer restarted or changed); icons added again");
             Rebuild();
             return 0;
         }
@@ -1233,8 +1254,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
             DWORD pid = 0;
             GetWindowThreadProcessId(other, &pid);
             if (wantExit) {
-                /* Wait so an installer can replace the exe straight after. */
+                /* Wait so an installer can replace the exe straight after.
+                 * Our own message first, so the log can tell it from other
+                 * programs' WM_CLOSE; WM_CLOSE too for copies older than
+                 * 1.8.1 (a closed copy's window is gone and drops it). */
                 HANDLE proc = OpenProcess(SYNCHRONIZE, FALSE, pid);
+                PostMessageW(other, RegisterWindowMessageW(L"LockLights.Exit"), 0, 0);
                 PostMessageW(other, WM_CLOSE, 0, 0);
                 if (proc) {
                     WaitForSingleObject(proc, 5000);
@@ -1269,6 +1294,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
 
     g_msgTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     if (!STORE_EDITION) g_msgToggle = RegisterWindowMessageW(L"LockLights.Toggle");
+    g_msgExit = RegisterWindowMessageW(L"LockLights.Exit");
     /* Let the broadcast through even if we are ever run elevated. */
     ChangeWindowMessageFilterEx(g_hwnd, g_msgTaskbarCreated, MSGFLT_ALLOW, NULL);
 
@@ -1276,6 +1302,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     if (!STORE_EDITION)
         RegisterApplicationRestart(L"--startup", RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT);
 
+    if (wantSettings)                     ExitLog_Init("(to open Settings)");
+    else if (HasArg(cmdLine, L"startup")) ExitLog_Init("(--startup: at sign-in or after an update)");
+    else                                  ExitLog_Init("");
     Settings_Load(&g_settings);
     Lang_Set(g_settings.lang);
 
@@ -1303,11 +1332,21 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     App_Trim();
 
     MSG msg;
-    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+    ZeroMemory(&msg, sizeof msg);
+    for (;;) {
+        BOOL got = GetMessageW(&msg, NULL, 0, 0);
+        if (got == -1) {
+            char text[80];
+            StringCchPrintfA(text, ARRAYSIZE(text), "Message loop failed (Windows error %lu)", GetLastError());
+            ExitLog_Exit(text);
+            break;
+        }
+        if (!got) break;
         if (Dialog_HandleMessage(&msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    ExitLog_Ended((int)msg.wParam);
 
     WTSUnRegisterSessionNotification(g_hwnd);
     if (g_fgHook) UnhookWinEvent(g_fgHook);
