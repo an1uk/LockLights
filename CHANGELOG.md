@@ -5,7 +5,7 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
-## Unreleased
+## 1.9.0
 
 - **About LockLights** invites you to report a bug or suggest an improvement. The new link opens the project's GitHub issue form, in every language. The project link above it now reads **LockLights on GitHub**, worded like the other links. A link whose translation needs a second line now gets one, rather than being cut off.
 - **15 new languages**: Bulgarian, Catalan, Croatian, Estonian, Indonesian, Latvian, Lithuanian, Portuguese (Portugal), Romanian, Serbian (Latin), Slovak, Slovenian, Thai, Vietnamese and Welsh, for 39 in all. As before, they are machine translations and corrections are welcome. **Automatic** picks them from your Windows language list; Serbian Cyrillic and Bosnian use Serbian (Latin). The installer adds Bulgarian, Catalan, Portuguese (Portugal), Slovak and Slovenian, for 26 languages.
