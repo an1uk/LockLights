@@ -40,9 +40,9 @@ $roaming = Join-Path $fixtures 'Roaming'
 $portable = Join-Path $fixtures 'portable'
 New-Item -ItemType Directory -Path $roaming, $portable -Force | Out-Null
 $settingsExe = Join-Path $fixtures 'test_settings.exe'
-& $cc @instrument -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 `
+& $cc @instrument -std=c11 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DLOCKLIGHTS_SETTINGS_TEST `
       -I (Join-Path $root 'src') (Join-Path $root 'src\settings.c') (Join-Path $root 'src\locks.c') `
-      (Join-Path $PSScriptRoot 'test_settings.c') -o $settingsExe -luser32 -ladvapi32 -lshell32
+      (Join-Path $PSScriptRoot 'test_settings.c') -o $settingsExe -luser32 -ladvapi32 -lshell32 -lole32 -luuid
 if ($LASTEXITCODE) { throw 'settings test build failed' }
 
 $savedAppData = $env:APPDATA

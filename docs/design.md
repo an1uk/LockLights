@@ -414,6 +414,33 @@ hardware-only and invisible to Windows).
     priority makes its pages the first reclaimed under memory pressure.
   - What remains is mostly Windows' own DLLs: Shell_NotifyIcon needs
     shell32, which brings in combase and friends.
+- **Exit log** (`src/exitlog.c`): `LockLights.log`, beside the INI.
+  - Why: a tray app that vanishes leaves nothing behind when it closed
+    itself or was closed by something else. Windows logs crashes and
+    hangs, but not a WM_CLOSE from another program, Restart Manager,
+    an Exit click or Task Manager. Each line has the local time, the
+    process ID, the version and one reason, so a missing LockLights can
+    be explained.
+  - What it records:
+    - start-up, with how LockLights was started;
+    - the first reason for closing: the Exit menu, `--exit`, a bare
+      WM_CLOSE, Restart Manager (`ENDSESSION_CLOSEAPP`), sign-out or
+      shutdown, an update, or a message loop that failed or ended with
+      no request;
+    - Explorer re-creating the taskbar;
+    - crashes, through an unhandled-exception filter: the exception
+      code and module+offset. It then hands over to the previous filter,
+      so Windows Error Reporting still sees the crash.
+  - `--exit` posts the registered message `LockLights.Exit`, then
+    WM_CLOSE for copies older than 1.8.1. A window that has already
+    closed drops the second message, so a bare WM_CLOSE in the log means
+    another program sent it. Termination from outside (Task Manager,
+    `taskkill /F`) can't be logged; a "Started" line without a reason
+    before the next one points to that.
+  - Robustness: lines are ASCII, and each line opens, appends to and
+    closes the file, so nothing waits in a buffer if the process dies.
+    Over 64 KB at start-up, the log moves to `LockLights.log.old`.
+    Nothing typed is ever written.
 
 ## Releases
 

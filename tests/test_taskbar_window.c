@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <strsafe.h>
 #include <stdio.h>
+#include <string.h>
 #include "../src/resource.h"
 
 static HWND host, secondary, tasks, controller;
@@ -241,7 +242,37 @@ int wmain(int argc, wchar_t **argv)
     }
     CHECK((UINT_PTR)GetPropW(controller, L"LockLights.FirstTrayMsPlusOne") == registered);
     CHECK(GetPrivateProfileIntW(L"General", L"TaskbarBand", 0, ini) == 1);
-    puts("Late taskbar, crowding, shell replacement, secondary taskbar reconnection, Settings pages and clicks passed");
+    /* --exit closes the running copy, and LockLights.log (beside the INI)
+     * says it started, that Explorer's taskbar was re-created, and why it
+     * closed. */
+    {
+        wchar_t cmd[MAX_PATH + 16];
+        CHECK(SUCCEEDED(StringCchPrintfW(cmd, ARRAYSIZE(cmd), L"\"%s\" --exit", argv[1])));
+        PROCESS_INFORMATION closer = { 0 };
+        CHECK(CreateProcessW(argv[1], cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &closer));
+        /* Keep pumping: the band closing talks to this thread's taskbar. */
+        for (int i = 0; i < 400 && WaitForSingleObject(child.hProcess, 0) == WAIT_TIMEOUT; i++) Pump(25);
+        for (int i = 0; i < 200 && WaitForSingleObject(closer.hProcess, 0) == WAIT_TIMEOUT; i++) Pump(25);
+        CloseHandle(closer.hProcess);
+        CloseHandle(closer.hThread);
+        CHECK(WaitForSingleObject(child.hProcess, 0) == WAIT_OBJECT_0);
+        controller = NULL;
+        wchar_t logPath[MAX_PATH];
+        CHECK(SUCCEEDED(StringCchPrintfW(logPath, ARRAYSIZE(logPath), L"%s\\LockLights\\LockLights.log", argv[2])));
+        char log[4096] = "";
+        HANDLE f = CreateFileW(logPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+        CHECK(f != INVALID_HANDLE_VALUE);
+        DWORD got = 0;
+        ReadFile(f, log, sizeof log - 1, &got, NULL);
+        CloseHandle(f);
+        log[got] = 0;
+        CHECK(strstr(log, "  Started\r\n"));
+        CHECK(strstr(log, "  Taskbar re-created"));
+        CHECK(strstr(log, "  Closed by LockLights --exit"));
+        CHECK(!strstr(log, "Closed by a close message")); /* the fallback WM_CLOSE found it gone */
+        CHECK(!strstr(log, "Ended without"));
+    }
+    puts("Late taskbar, crowding, shell replacement, secondary taskbar reconnection, Settings pages, clicks and exit log passed");
     result = 0;
 done:
     if (child.hProcess) {

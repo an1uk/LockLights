@@ -88,6 +88,10 @@ void Settings_Sanitize(Settings *s);
 LONGLONG Settings_GetLastUpdateCheck(void);
 void     Settings_SetLastUpdateCheck(LONGLONG when);
 
+/* Path of another file kept beside LockLights.ini (same folder, portable
+ * mode included), creating the folder if needed. FALSE if there is none. */
+BOOL Settings_DataFile(const wchar_t *name, wchar_t *out, size_t cch);
+
 BOOL Autostart_IsEnabled(void);
 BOOL Autostart_Set(BOOL enable);
 /* If autostart is on but points at an old exe path, point it here. */

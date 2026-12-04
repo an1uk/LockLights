@@ -174,6 +174,11 @@ one HTTPS request to GitHub at most once a week, plus the download when you
 choose to install an update, which is installed only if its SHA-256
 matches the published checksum. See [SECURITY.md](SECURITY.md).
 
+LockLights keeps a small log, `LockLights.log`, beside its settings. It
+records when LockLights starts and why it closes (including a crash's
+error code), never keys or typed text. It stays on your PC and is kept
+under about 64 KB.
+
 ## Languages
 
 English, العربية, Čeština, Dansk, Deutsch, Ελληνικά, Español, Suomi,
@@ -191,6 +196,9 @@ Report bugs or ask for features in
 [GitHub Issues](https://github.com/an1uk/LockLights/issues); see
 [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute and
 [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+If LockLights closes unexpectedly, the last lines of `LockLights.log`
+(in `%APPDATA%\LockLights`, or beside the exe in portable mode) say why;
+please include them in your report.
 
 ## Limitations
 

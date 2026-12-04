@@ -4,6 +4,7 @@
 #include <strsafe.h>
 #include <appmodel.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -37,6 +38,30 @@ static void ExePath(wchar_t *buf, DWORD cch)
     if (n == 0 || n >= cch) buf[0] = 0;
 }
 
+/* The folder Windows keeps for `id` (Roaming or Local AppData). Asked of
+ * Windows itself, which follows folder redirection and can't be pointed
+ * elsewhere through this process's environment. Test builds read the
+ * environment variable instead, so tests can use a scratch profile. */
+static BOOL KnownFolder(REFKNOWNFOLDERID id, const wchar_t *envName, wchar_t *out, DWORD cch)
+{
+    out[0] = 0;
+#if defined(LOCKLIGHTS_WINDOW_TEST) || defined(LOCKLIGHTS_SETTINGS_TEST)
+    (void)id;
+    DWORD n = GetEnvironmentVariableW(envName, out, cch);
+    if (n && n < cch) return TRUE;
+    out[0] = 0;
+    return FALSE;
+#else
+    (void)envName;
+    PWSTR path = NULL;
+    BOOL ok = SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, NULL, &path)) &&
+              SUCCEEDED(StringCchCopyW(out, cch, path));
+    CoTaskMemFree(path);
+    if (!ok) out[0] = 0;
+    return ok;
+#endif
+}
+
 /* Portable mode if LockLights.ini sits next to the exe, otherwise
  * %APPDATA%\LockLights\LockLights.ini. */
 static const wchar_t *IniPath(void)
@@ -45,9 +70,8 @@ static const wchar_t *IniPath(void)
 
     if (STORE_EDITION) {
         wchar_t local[MAX_PATH], family[MAX_PATH];
-        DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, ARRAYSIZE(local));
         UINT32 len = ARRAYSIZE(family);
-        if (!n || n >= ARRAYSIZE(local)) return g_ini;
+        if (!KnownFolder(&FOLDERID_LocalAppData, L"LOCALAPPDATA", local, ARRAYSIZE(local))) return g_ini;
         LONG result = GetCurrentPackageFamilyName(&len, family);
         HRESULT pathResult;
         if (result == ERROR_SUCCESS)
@@ -76,9 +100,8 @@ static const wchar_t *IniPath(void)
     } else dir[0] = 0;
 
     wchar_t appdata[MAX_PATH];
-    DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) {
-        /* No APPDATA (very unusual): fall back to the exe folder. */
+    if (!KnownFolder(&FOLDERID_RoamingAppData, L"APPDATA", appdata, MAX_PATH)) {
+        /* No AppData folder (very unusual): fall back to the exe folder. */
         if (dir[0]) StringCchPrintfW(g_ini, MAX_PATH, L"%s%s", dir, INI_NAME);
         return g_ini;
     }
@@ -368,6 +391,18 @@ void Settings_SetLastUpdateCheck(LONGLONG when)
     if (g_iniDir[0]) CreateDirectoryW(g_iniDir, NULL);
     if (EnsureIniFile(ini)) WriteKey(ini, L"General", L"LastUpdateCheck", b);
     ReleaseSRWLockExclusive(&g_iniWriteLock);
+}
+
+BOOL Settings_DataFile(const wchar_t *name, wchar_t *out, size_t cch)
+{
+    out[0] = 0;
+    const wchar_t *ini = IniPath();
+    const wchar_t *slash = ini[0] ? wcsrchr(ini, L'\\') : NULL;
+    if (!slash) return FALSE;
+    if (FAILED(StringCchCopyNW(out, cch, ini, (size_t)(slash - ini) + 1))) { out[0] = 0; return FALSE; }
+    if (g_iniDir[0]) CreateDirectoryW(g_iniDir, NULL);
+    if (FAILED(StringCchCatW(out, cch, name))) { out[0] = 0; return FALSE; }
+    return TRUE;
 }
 
 /* ---- Start with Windows ------------------------------------------------ */

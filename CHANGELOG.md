@@ -5,6 +5,12 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- LockLights keeps a short log, `LockLights.log`, beside its settings (`%APPDATA%\LockLights`, or next to the exe in portable mode). It notes when LockLights starts and why it closes: the Exit menu, the uninstaller, a close request from another program, an installer or update, signing out or shutting down, or a crash with its error code and location. It also notes when Explorer re-creates the taskbar. The log holds times and reasons only, never keys or typed text, stays on your PC and is kept under about 64 KB. If LockLights ever disappears, the log's last line says why.
+- `LockLights.exe --exit` now tells the running copy it is LockLights asking, so the log can tell it apart from other programs.
+- Settings are found through Windows' own record of the AppData folders rather than the `APPDATA` and `LOCALAPPDATA` environment variables, so they follow folder redirection and another program's environment can't point LockLights elsewhere.
+
 ## 1.8.0
 
 - Pop-ups stack. When several locks change in quick succession, each gets its own pop-up instead of the newest hiding the others. The newest always appears in the chosen position and earlier ones move aside (upwards, or downwards for the top position). A lock that changes again updates its own pop-up, so there is never more than one per lock. Each pop-up stays for the usual time, then fades out, and the others close the gap. Oldest pop-ups close if the stack would no longer fit on the screen.
