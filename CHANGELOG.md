@@ -5,6 +5,11 @@ All notable changes to LockLights. Versions follow
 provenance for each version are on the
 [releases page](https://github.com/an1uk/LockLights/releases).
 
+## Unreleased
+
+- **About LockLights** invites you to report a bug or suggest an improvement. The new link opens the project's GitHub issue form, in every language. The project link above it now reads **LockLights on GitHub**, worded like the other links. A link whose translation needs a second line now gets one, rather than being cut off.
+- **15 new languages**: Bulgarian, Catalan, Croatian, Estonian, Indonesian, Latvian, Lithuanian, Portuguese (Portugal), Romanian, Serbian (Latin), Slovak, Slovenian, Thai, Vietnamese and Welsh, for 39 in all. As before, they are machine translations and corrections are welcome. **Automatic** picks them from your Windows language list; Serbian Cyrillic and Bosnian use Serbian (Latin). The installer adds Bulgarian, Catalan, Portuguese (Portugal), Slovak and Slovenian, for 26 languages.
+
 ## 1.8.1
 
 - LockLights keeps a short log, `LockLights.log`, beside its settings (`%APPDATA%\LockLights`, or next to the exe in portable mode). It notes when LockLights starts and why it closes: the Exit menu, the uninstaller, a close request from another program, an installer or update, signing out or shutting down, or a crash with its error code and location. It also notes when Explorer re-creates the taskbar. The log holds times and reasons only, never keys or typed text, stays on your PC and is kept under about 64 KB. If LockLights ever disappears, the log's last line says why.

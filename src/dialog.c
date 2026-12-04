@@ -105,6 +105,32 @@ static void OpenLink(const NMHDR *nh)
         ShellExecuteW(NULL, L"open", nl->item.szUrl, NULL, NULL, SW_SHOWNORMAL);
 }
 
+/* A link whose translation needs more than one line: make it as tall as
+ * its text and move whatever sits below it down by the same amount. */
+static void GrowLink(HWND d, int id)
+{
+    HWND link = GetDlgItem(d, id);
+    RECT r;
+    if (!link || !GetWindowRect(link, &r)) return;
+    MapWindowPoints(NULL, d, (POINT *)&r, 2);
+    int width = r.right - r.left, height = r.bottom - r.top;
+    int need = (int)SendMessageW(link, LM_GETIDEALHEIGHT, (WPARAM)width, 0);
+    int grow = need - height;
+    if (grow <= 0) return;
+    SetWindowPos(link, NULL, 0, 0, width, need, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    for (HWND c = GetWindow(d, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        RECT cr;
+        if (c == link || !GetWindowRect(c, &cr)) continue;
+        MapWindowPoints(NULL, d, (POINT *)&cr, 2);
+        if (cr.top >= r.bottom)
+            SetWindowPos(c, NULL, cr.left, cr.top + grow, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    RECT win;
+    GetWindowRect(d, &win);
+    SetWindowPos(d, NULL, 0, 0, win.right - win.left, win.bottom - win.top + grow,
+                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 static void DrawDivider(const DRAWITEMSTRUCT *di);
 
 /* Both in-app DIALOGEX resources use default menu/class and DS_SETFONT. */
@@ -263,8 +289,12 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         SetDlgItemTextW(d, IDC_ABOUT_TEXT, App_Str(IDS_ABOUT_TEXT));
         SetDlgItemTextW(d, IDC_ABOUT_FOOTER, App_Str(IDS_ABOUT_FOOTER));
         SetDlgItemTextW(d, IDOK, App_Str(IDS_BTN_OK));
-        SetLinkText(d, IDC_LINK_GITHUB, APP_URL, L"github.com/an1uk/LockLights");
+        SetLinkText(d, IDC_LINK_GITHUB, APP_URL, App_Str(IDS_ABOUT_GITHUB));
+        SetLinkText(d, IDC_LINK_FEEDBACK, FEEDBACK_URL, App_Str(IDS_ABOUT_FEEDBACK));
         SetLinkText(d, IDC_LINK_KOFI, L"https://ko-fi.com/V7G62BKPFF", App_Str(IDS_ABOUT_KOFI));
+        GrowLink(d, IDC_LINK_GITHUB);
+        GrowLink(d, IDC_LINK_FEEDBACK);
+        GrowLink(d, IDC_LINK_KOFI);
         Theme_ApplyDialog(d);
         FitDialog(d);
         SetForegroundWindow(d);
@@ -280,7 +310,7 @@ static INT_PTR CALLBACK AboutProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_NOTIFY: {
         const NMHDR *nh = (const NMHDR *)lp;
-        if ((nh->idFrom == IDC_LINK_GITHUB || nh->idFrom == IDC_LINK_KOFI) &&
+        if ((nh->idFrom == IDC_LINK_GITHUB || nh->idFrom == IDC_LINK_FEEDBACK || nh->idFrom == IDC_LINK_KOFI) &&
             (nh->code == NM_CLICK || nh->code == NM_RETURN)) {
             OpenLink(nh);
             return TRUE;

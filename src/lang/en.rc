@@ -25,6 +25,8 @@ BEGIN
     223 "Version %s"
     224 "Support LockLights on Ko-fi"
     225 "Links"
+    226 "Report a bug or suggest an improvement"
+    227 "LockLights on GitHub"
     230 "Choose at least one indicator to show, otherwise LockLights would have no icon to click."
     231 "LockLights could not save its settings. Check that its settings file and folder are writable, then try again."
     232 "Settings were saved, but LockLights could not change what happens when Windows starts."

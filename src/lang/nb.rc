@@ -15,6 +15,8 @@ BEGIN
     223 "Versjon %s"
     224 "Støtt LockLights på Ko-fi"
     225 "Lenker"
+    226 "Rapporter en feil eller foreslå en forbedring"
+    227 "LockLights på GitHub"
     230 "Velg minst én indikator som skal vises, ellers ville LockLights ikke ha noe ikon å klikke på."
     240 "Flat"
     241 "Tent"

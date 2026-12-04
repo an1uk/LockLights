@@ -18,6 +18,8 @@ BEGIN
     222 "Gratuit et open source sous licence MIT."
     224 "Soutenir LockLights sur Ko-fi"
     225 "Liens"
+    226 "Signaler un bug ou suggérer une amélioration"
+    227 "LockLights sur GitHub"
     230 "Choisissez au moins un indicateur à afficher, sinon LockLights n'aurait aucune icône sur laquelle cliquer."
     240 "Plat"
     241 "Allumé"

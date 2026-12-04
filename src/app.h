@@ -6,6 +6,7 @@
 
 #define APP_NAME L"LockLights"
 #define APP_URL  L"https://github.com/an1uk/LockLights"
+#define FEEDBACK_URL APP_URL L"/issues/new/choose" /* report a bug or suggest an idea */
 
 #ifdef LOCKLIGHTS_STORE
 #define STORE_EDITION 1

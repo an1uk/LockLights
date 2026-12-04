@@ -15,6 +15,8 @@ BEGIN
     223 "Verzió: %s"
     224 "Támogassa a LockLights-ot a Ko-fin"
     225 "Hivatkozások"
+    226 "Jelentsen hibát, vagy javasoljon fejlesztést"
+    227 "A LockLights a GitHubon"
     230 "Válasszon legalább egy megjelenítendő jelzőt, különben a LockLights-nak nem lenne kattintható ikonja."
     240 "Lapos"
     241 "Világító"

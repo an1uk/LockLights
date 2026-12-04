@@ -175,8 +175,10 @@ hardware-only and invisible to Windows).
   translation leaves out, and caches the result. "Automatic" walks the
   user's preferred UI languages (`GetUserPreferredUILanguages`) and takes
   the first we have, matching by exact language and then by primary
-  language (Chinese picks Simplified or Traditional by region). The
-  installer uses Inno Setup's own translations (21 languages, the rest in
+  language (Chinese picks Simplified or Traditional by region; Croatian,
+  Serbian and Bosnian share a primary language, so Croatian goes to
+  Croatian and the rest to Serbian Latin). The installer uses Inno Setup's own translations (26
+  languages, the rest in
   English) with LockLights' few installer strings in
   `installer/messages.iss`.
 - **Right-to-left languages** (Arabic, Hebrew) mirror Settings, About and

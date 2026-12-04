@@ -13,6 +13,16 @@ ar.DockNote=اختر هذا فقط إذا كنت تستخدم PowerToys Command 
 ar.DockNoPowerToys=يبدو أن PowerToys غير مثبت على هذا الكمبيوتر، وتحتاج إضافة الشريط إلى PowerToys Command Palette.%n%nهل تريد فتح صفحة تنزيل PowerToys؟
 ar.DockNeedsDevMode=لا يمكن تثبيت إضافة الشريط على هذا الكمبيوتر بعد. إلى أن يتم توقيعها رقميًا، لا يقبلها Windows إلا مع تشغيل وضع المطور (الإعدادات > النظام > للمطورين).
 
+bg.DockTask=Добавяне на LockLights към Dock на PowerToys Command Palette
+bg.DockNote=Изберете това само ако използвате PowerToys Command Palette и искате индикаторите на LockLights в неговия Dock.%n%nLockLights работи напълно и без него, а добавката използва допълнителна памет, докато Command Palette работи.
+bg.DockNoPowerToys=Изглежда, че PowerToys не е инсталиран на този компютър, а добавката за Dock изисква PowerToys Command Palette.%n%nДа се отвори ли страницата за изтегляне на PowerToys?
+bg.DockNeedsDevMode=Добавката за Dock все още не може да бъде инсталирана на този компютър. Докато не бъде подписана с код, Windows я приема само при включен режим за разработчици (Настройки > Система > За разработчици).
+
+ca.DockTask=Afegeix LockLights al Dock de la Command Palette de PowerToys
+ca.DockNote=Trieu aquesta opció només si feu servir la Command Palette de PowerToys i voleu els indicadors de LockLights al seu Dock.%n%nLockLights funciona completament sense ell, i el complement fa servir memòria addicional mentre la Command Palette s'executa.
+ca.DockNoPowerToys=Sembla que PowerToys no està instal·lat en aquest PC, i el complement del Dock necessita la Command Palette de PowerToys.%n%nVoleu obrir la pàgina de baixada de PowerToys?
+ca.DockNeedsDevMode=Encara no es pot instal·lar el complement del Dock en aquest PC. Fins que no estigui signat digitalment, el Windows només l'accepta amb el mode de desenvolupador activat (Configuració > Sistema > Per a desenvolupadors).
+
 cs.DockTask=Přidat LockLights do doku PowerToys Command Palette
 cs.DockNote=Tuto možnost zvolte, jen pokud používáte PowerToys Command Palette a chcete indikátory LockLights v jejím doku.%n%nLockLights plně funguje i bez ní a doplněk využívá další paměť, dokud běží Command Palette.
 cs.DockNoPowerToys=Zdá se, že v tomto počítači není nainstalován PowerToys, a doplněk pro dok vyžaduje PowerToys Command Palette.%n%nOtevřít stránku ke stažení PowerToys?
@@ -88,10 +98,25 @@ ptbr.DockNote=Escolha esta opção somente se você usa o PowerToys Command Pale
 ptbr.DockNoPowerToys=O PowerToys parece não estar instalado neste PC, e o complemento do Dock precisa do PowerToys Command Palette.%n%nAbrir a página de download do PowerToys?
 ptbr.DockNeedsDevMode=O complemento do Dock ainda não pode ser instalado neste PC. Até ser assinado digitalmente, o Windows só o aceita com o modo de desenvolvedor ativado (Configurações > Sistema > Para desenvolvedores).
 
+pt.DockTask=Adicionar o LockLights ao Dock da Command Palette do PowerToys
+pt.DockNote=Escolha esta opção apenas se utilizar a Command Palette do PowerToys e quiser os indicadores do LockLights no respetivo Dock.%n%nO LockLights funciona totalmente sem ele, e o suplemento usa memória adicional enquanto a Command Palette estiver em execução.
+pt.DockNoPowerToys=O PowerToys não parece estar instalado neste PC, e o suplemento do Dock precisa da Command Palette do PowerToys.%n%nAbrir a página de transferência do PowerToys?
+pt.DockNeedsDevMode=O suplemento do Dock ainda não pode ser instalado neste PC. Até ter assinatura de código, o Windows só o aceita com o modo de programador ativado (Definições > Sistema > Para programadores).
+
 ru.DockTask=Добавить LockLights в Dock PowerToys Command Palette
 ru.DockNote=Выбирайте этот вариант, только если вы пользуетесь PowerToys Command Palette и хотите видеть индикаторы LockLights в её Dock.%n%nLockLights полностью работает и без него, а дополнение использует дополнительную память, пока запущена Command Palette.
 ru.DockNoPowerToys=Похоже, PowerToys не установлен на этом компьютере, а дополнению для Dock нужна PowerToys Command Palette.%n%nОткрыть страницу загрузки PowerToys?
 ru.DockNeedsDevMode=Дополнение для Dock пока нельзя установить на этом компьютере. Пока у него нет цифровой подписи, Windows принимает его только в режиме разработчика (Параметры > Система > Для разработчиков).
+
+sk.DockTask=Pridať LockLights do Docku v PowerToys Command Palette
+sk.DockNote=Túto možnosť vyberte, len ak používate PowerToys Command Palette a chcete indikátory LockLights v jej Docku.%n%nLockLights funguje plne aj bez nej a doplnok spotrebúva ďalšiu pamäť, kým je Command Palette spustená.
+sk.DockNoPowerToys=Zdá sa, že v tomto počítači nie je nainštalovaný PowerToys a doplnok pre Dock potrebuje PowerToys Command Palette.%n%nOtvoriť stránku na stiahnutie PowerToys?
+sk.DockNeedsDevMode=Doplnok pre Dock zatiaľ nemožno v tomto počítači nainštalovať. Kým nebude digitálne podpísaný, Windows ho prijme len so zapnutým režimom vývojára (Nastavenia > Systém > Pre vývojárov).
+
+sl.DockTask=Dodaj LockLights v Dock v PowerToys Command Palette
+sl.DockNote=To možnost izberite le, če uporabljate PowerToys Command Palette in želite indikatorje LockLights v njenem Docku.%n%nLockLights v celoti deluje tudi brez nje, dodatek pa porablja dodaten pomnilnik, dokler se Command Palette izvaja.
+sl.DockNoPowerToys=Kaže, da PowerToys v tem računalniku ni nameščen, dodatek za Dock pa potrebuje PowerToys Command Palette.%n%nŽelite odpreti stran za prenos PowerToys?
+sl.DockNeedsDevMode=Dodatka za Dock v tem računalniku še ni mogoče namestiti. Dokler ni digitalno podpisan, ga Windows sprejme le, če je vklopljen način za razvijalce (Nastavitve > Sistem > Za razvijalce).
 
 sv.DockTask=Lägg till LockLights i dockan i PowerToys Command Palette
 sv.DockNote=Välj bara detta om du använder PowerToys Command Palette och vill ha LockLights indikatorer i dess docka.%n%nLockLights fungerar fullt ut utan, och tillägget använder extra minne medan Command Palette körs.

@@ -41,7 +41,7 @@ without lock lights.
 - **Spoken changes.** Under **Speak changes to these locks**, select keys and press **Apply** or **OK**. **Test voice** reads a current lock state immediately. Speech is off by default and uses a Windows text-to-speech voice and your sound output. Narrator and Toggle Keys can both stay off. If speech is unavailable, Settings links to the relevant Windows settings.
 - **Follows Windows**: light/dark mode, accent-coloured taskbar,
   high-contrast themes and display scaling
-- **24 languages**, picked automatically from your Windows language list,
+- **39 languages**, picked automatically from your Windows language list,
   or chosen in Settings; Arabic and Hebrew get mirrored, right-to-left
   windows
 - **Updates**: checks at most weekly (optional); one click installs a
@@ -56,7 +56,7 @@ without lock lights.
 
 Download from the [latest release](https://github.com/an1uk/LockLights/releases/latest):
 
-- **`LockLights-<version>-setup.exe`**: installer for x64 and ARM64, in 21
+- **`LockLights-<version>-setup.exe`**: installer for x64 and ARM64, in 26
   languages picked from Windows. It needs no admin rights and can start
   LockLights with Windows.
 - **`LockLights-<version>-portable-<x64|arm64>.zip`**: just the exe.
@@ -181,10 +181,15 @@ under about 64 KB.
 
 ## Languages
 
-English, العربية, Čeština, Dansk, Deutsch, Ελληνικά, Español, Suomi,
-Français, עברית, Magyar, Italiano, 日本語, 한국어, Norsk bokmål, Nederlands, Polski,
-Português (Brasil), Русский, Svenska, Türkçe, Українська, 简体中文 and
-繁體中文.
+English, العربية, Български, Català, Čeština, Cymraeg, Dansk, Deutsch,
+Ελληνικά, Español, Eesti, Suomi, Français, עברית, Hrvatski, Magyar,
+Bahasa Indonesia, Italiano, 日本語, 한국어, Lietuvių, Latviešu, Norsk bokmål, Nederlands,
+Polski, Português (Brasil), Português (Portugal), Română, Русский,
+Slovenčina, Slovenščina, Srpski (latinica), Svenska, ไทย, Türkçe, Українська,
+Tiếng Việt, 简体中文 and 繁體中文.
+
+The installer is in 26 of them; in the rest it shows English, and
+LockLights itself still runs in your language.
 
 The translations are machine-made, so corrections are very welcome. Each
 language is one small file in [src/lang](src/lang), with instructions at the

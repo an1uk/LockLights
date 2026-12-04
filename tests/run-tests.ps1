@@ -36,6 +36,33 @@ if ($LASTEXITCODE) { throw 'test build failed' }
 & $exe
 if ($LASTEXITCODE) { throw 'tests failed' }
 
+$langExe = Join-Path $fixtures 'test_lang.exe'
+& $cc @instrument -std=c11 -Wall -Wextra -Werror -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DLOCKLIGHTS_LANG_TEST `
+      -I (Join-Path $root 'src') (Join-Path $root 'src\lang.c') (Join-Path $PSScriptRoot 'test_lang.c') -o $langExe -luser32 -lgdi32
+if ($LASTEXITCODE) { throw 'language test build failed' }
+& $langExe
+if ($LASTEXITCODE) { throw 'language tests failed' }
+
+# Every translation is compiled in, and its LANGUAGE line is the id
+# src/lang.c gives it (a mismatch would quietly show English).
+$langSource = Get-Content (Join-Path $root 'src\lang.c') -Raw -Encoding UTF8
+$rcSource = Get-Content (Join-Path $root 'src\LockLights.rc') -Raw -Encoding UTF8
+$table = @{}
+foreach ($m in [regex]::Matches($langSource, '\{ L"([^"]+)",.*MAKELANGID\((LANG_\w+),\s*(SUBLANG_\w+)\)')) {
+    $table[$m.Groups[1].Value] = "$($m.Groups[2].Value),$($m.Groups[3].Value)"
+}
+$files = Get-ChildItem (Join-Path $root 'src\lang') -Filter *.rc
+foreach ($file in $files) {
+    $code = $file.BaseName
+    $line = Select-String -LiteralPath $file.FullName -Pattern '^LANGUAGE\s+(LANG_\w+),\s*(SUBLANG_\w+)' | Select-Object -First 1
+    if (-not $line) { throw "$($file.Name) has no LANGUAGE line" }
+    $declared = "$($line.Matches[0].Groups[1].Value),$($line.Matches[0].Groups[2].Value)"
+    if ($table[$code] -ne $declared) { throw "$($file.Name) is $declared but src/lang.c says $($table[$code])" }
+    if (-not $rcSource.Contains("#include `"lang/$code.rc`"")) { throw "$($file.Name) is not included in LockLights.rc" }
+}
+if ($files.Count -ne $table.Count) { throw "src/lang has $($files.Count) translations but src/lang.c lists $($table.Count)" }
+Write-Host "language files match src/lang.c ($($files.Count))"
+
 $roaming = Join-Path $fixtures 'Roaming'
 $portable = Join-Path $fixtures 'portable'
 New-Item -ItemType Directory -Path $roaming, $portable -Force | Out-Null

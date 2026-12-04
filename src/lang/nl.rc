@@ -15,6 +15,8 @@ BEGIN
     223 "Versie %s"
     224 "Steun LockLights op Ko-fi"
     225 "Links"
+    226 "Meld een fout of stel een verbetering voor"
+    227 "LockLights op GitHub"
     230 "Kies minstens één indicator om te tonen, anders heeft LockLights geen pictogram om op te klikken."
     240 "Vlak"
     241 "Verlicht"
