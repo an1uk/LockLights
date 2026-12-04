@@ -18,6 +18,8 @@ BEGIN
     223 "Versión %s"
     224 "Apoya LockLights en Ko-fi"
     225 "Enlaces"
+    226 "Informa de un error o sugiere una mejora"
+    227 "LockLights en GitHub"
     230 "Elige al menos un indicador para mostrar; si no, LockLights no tendría ningún icono en el que hacer clic."
     240 "Plano"
     241 "Encendido"

@@ -240,6 +240,28 @@ int wmain(int argc, wchar_t **argv)
         TrayEvent(WM_LBUTTONDBLCLK);    /* skipped: that double was handled */
         CHECK(!WaitForSettings(quiet));
     }
+    /* About invites bug reports and suggestions: a link to GitHub's issue
+     * form, between the project link and Ko-fi, with no overlap. */
+    {
+        CHECK(!SettingsWindow());
+        PostMessageW(controller, WM_COMMAND, 2002 /* IDM_ABOUT */, 0);
+        HWND about = WaitForSettings(3000);
+        CHECK(about);
+        wchar_t text[256] = L"";
+        GetDlgItemTextW(about, IDC_LINK_FEEDBACK, text, ARRAYSIZE(text));
+        CHECK(wcsstr(text, L"href=\"https://github.com/an1uk/LockLights/issues/new/choose\""));
+        CHECK(wcsstr(text, L"Report a bug or suggest an improvement"));
+        GetDlgItemTextW(about, IDC_LINK_GITHUB, text, ARRAYSIZE(text));
+        CHECK(wcsstr(text, L"href=\"https://github.com/an1uk/LockLights\">LockLights on GitHub</a>"));
+        RECT gh, fb, kofi;
+        CHECK(GetWindowRect(GetDlgItem(about, IDC_LINK_GITHUB), &gh));
+        CHECK(GetWindowRect(GetDlgItem(about, IDC_LINK_FEEDBACK), &fb));
+        CHECK(GetWindowRect(GetDlgItem(about, IDC_LINK_KOFI), &kofi));
+        CHECK(gh.bottom <= fb.top && fb.bottom <= kofi.top);
+        PostMessageW(about, WM_COMMAND, IDOK, 0);
+        for (int i = 0; i < 100 && IsWindow(about); i++) Pump(20);
+        CHECK(!IsWindow(about));
+    }
     CHECK((UINT_PTR)GetPropW(controller, L"LockLights.FirstTrayMsPlusOne") == registered);
     CHECK(GetPrivateProfileIntW(L"General", L"TaskbarBand", 0, ini) == 1);
     /* --exit closes the running copy, and LockLights.log (beside the INI)
@@ -272,7 +294,7 @@ int wmain(int argc, wchar_t **argv)
         CHECK(!strstr(log, "Closed by a close message")); /* the fallback WM_CLOSE found it gone */
         CHECK(!strstr(log, "Ended without"));
     }
-    puts("Late taskbar, crowding, shell replacement, secondary taskbar reconnection, Settings pages, clicks and exit log passed");
+    puts("Late taskbar, crowding, shell replacement, secondary taskbar reconnection, Settings pages, clicks, About feedback link and exit log passed");
     result = 0;
 done:
     if (child.hProcess) {

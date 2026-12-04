@@ -91,6 +91,7 @@
 #define SETPAGE_COUNT      5
 
 /* About window. */
+#define IDC_LINK_FEEDBACK 1079
 #define IDC_ABOUT_ICON    1080
 #define IDC_ABOUT_TITLE   1081
 #define IDC_ABOUT_VERSION 1082
@@ -133,6 +134,8 @@
 #define IDS_ABOUT_VERSION   223   /* "Version %s" */
 #define IDS_ABOUT_KOFI      224
 #define IDS_ABOUT_LINKS     225
+#define IDS_ABOUT_FEEDBACK  226   /* link to the GitHub issue form */
+#define IDS_ABOUT_GITHUB    227   /* link to the project on GitHub */
 #define IDS_NEED_ONE        230
 #define IDS_SAVE_FAILED     231
 #define IDS_STARTUP_FAILED  232

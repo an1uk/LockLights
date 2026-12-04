@@ -48,3 +48,8 @@ UINT Lang_MenuFlags(UINT alignTo);
 /* Draw icons and bitmaps the right way round in a mirrored window's DC.
  * Mirroring flips bitmaps too, which would turn an "A" back to front. */
 void Lang_KeepBitmapsUnmirrored(HDC dc);
+
+#ifdef LOCKLIGHTS_LANG_TEST
+/* Tests: the translation Automatic would pick for a Windows language. */
+LANGID Lang_TestMatch(LANGID want);
+#endif

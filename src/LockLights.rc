@@ -215,7 +215,7 @@ END
 /* ---- about window -------------------------------------------------------
  * Same style as Settings: 7-unit margins, bold section heading, thin
  * theme-coloured dividers, buttons the same size along the bottom. */
-IDD_ABOUT DIALOGEX 0, 0, 260, 138
+IDD_ABOUT DIALOGEX 0, 0, 260, 151
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "About LockLights"
 FONT 9, "Segoe UI", 400, 0, 1
@@ -229,35 +229,52 @@ BEGIN
 
     LTEXT           "Links", IDC_ABOUT_LINKS_HDR, 7, 68, 246, 10
     CONTROL         "", IDC_LINK_GITHUB, "SysLink", WS_TABSTOP, 12, 81, 241, 10
-    CONTROL         "", IDC_LINK_KOFI, "SysLink", WS_TABSTOP, 12, 94, 241, 10
+    /* Bug reports and suggestions: GitHub's new-issue form. */
+    CONTROL         "", IDC_LINK_FEEDBACK, "SysLink", WS_TABSTOP, 12, 94, 241, 10
+    CONTROL         "", IDC_LINK_KOFI, "SysLink", WS_TABSTOP, 12, 107, 241, 10
 
-    CONTROL         "", IDC_ABOUT_DIV2, "Static", SS_OWNERDRAW, 7, 109, 246, 3
-    LTEXT           "", IDC_ABOUT_FOOTER, 7, 120, 194, 16
-    DEFPUSHBUTTON   "OK", IDOK, 207, 117, 46, 14
+    CONTROL         "", IDC_ABOUT_DIV2, "Static", SS_OWNERDRAW, 7, 122, 246, 3
+    LTEXT           "", IDC_ABOUT_FOOTER, 7, 133, 194, 16
+    DEFPUSHBUTTON   "OK", IDOK, 207, 130, 46, 14
 END
 
 /* ---- translations ------------------------------------------------------- */
 #include "lang/en.rc"
 #include "lang/ar.rc"
+#include "lang/bg.rc"
+#include "lang/ca.rc"
 #include "lang/cs.rc"
+#include "lang/cy.rc"
 #include "lang/da.rc"
 #include "lang/de.rc"
 #include "lang/el.rc"
 #include "lang/es.rc"
+#include "lang/et.rc"
 #include "lang/fi.rc"
 #include "lang/fr.rc"
 #include "lang/he.rc"
+#include "lang/hr.rc"
 #include "lang/hu.rc"
+#include "lang/id.rc"
 #include "lang/it.rc"
 #include "lang/ja.rc"
 #include "lang/ko.rc"
+#include "lang/lt.rc"
+#include "lang/lv.rc"
 #include "lang/nb.rc"
 #include "lang/nl.rc"
 #include "lang/pl.rc"
 #include "lang/pt-BR.rc"
+#include "lang/pt-PT.rc"
+#include "lang/ro.rc"
 #include "lang/ru.rc"
+#include "lang/sk.rc"
+#include "lang/sl.rc"
+#include "lang/sr-Latn.rc"
 #include "lang/sv.rc"
+#include "lang/th.rc"
 #include "lang/tr.rc"
 #include "lang/uk.rc"
+#include "lang/vi.rc"
 #include "lang/zh-CN.rc"
 #include "lang/zh-TW.rc"

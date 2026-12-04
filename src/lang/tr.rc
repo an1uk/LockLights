@@ -15,6 +15,8 @@ BEGIN
     223 "Sürüm %s"
     224 "LockLights'ı Ko-fi'de destekleyin"
     225 "Bağlantılar"
+    226 "Hata bildirin veya iyileştirme önerin"
+    227 "GitHub'da LockLights"
     230 "En az bir gösterge seçin; aksi halde LockLights'ın tıklanacak bir simgesi olmaz."
     240 "Düz"
     241 "Yanan"
